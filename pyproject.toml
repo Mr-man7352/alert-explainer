@@ -25,6 +25,23 @@ dependencies = [
     "captum>=0.8",
     # Day 7: local embeddings for the ATT&CK fallback retrieval
     "sentence-transformers>=3.3",
+    # Day 10: pseudonymisation of free text (Presidio + spaCy) and the encrypted vault
+    "presidio-analyzer>=2.2.355",
+    "presidio-anonymizer>=2.2.355",
+    "spacy>=3.8,<3.9",
+    "en-core-web-sm",
+    "cryptography>=43",
+    # Day 11: API, auth, database, audit
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "python-multipart>=0.0.18",
+    "pyjwt>=2.10",
+    "pwdlib[argon2]>=0.2.1",
+    "slowapi>=0.1.9",
+    "sqlalchemy>=2.0.36",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+    "httpx>=0.28",
 ]
 
 [project.scripts]
@@ -45,6 +62,9 @@ dev = [
 # libraries. macOS uses the normal PyPI wheel, which includes Apple's MPS backend.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+# spaCy's small English model is published on GitHub, not PyPI. Pinned to an exact wheel and
+# hash-checked through uv.lock; Presidio uses it for tokenisation and PERSON names.
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
@@ -70,14 +90,20 @@ ignore = [
     "RUF001", "RUF002", "RUF003",  # en dashes in docstrings/labels are intentional
 ]
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection markers are meant to be used as defaults
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "fastapi.params.Depends"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S311"]
+"tests/**" = ["S101", "S105", "S106", "S311"]
 "src/alert_explainer/data/synthetic.py" = ["S311"]
+"src/alert_explainer/privacy/leak_check.py" = ["S311"]  # synthetic test text, not security
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
 markers = ["slow: trains a model; deselect with -m 'not slow'"]
+filterwarnings = ["ignore:.*HTTP_4\\d\\d_.* is deprecated:DeprecationWarning"]
 
 [tool.mypy]
 python_version = "3.12"

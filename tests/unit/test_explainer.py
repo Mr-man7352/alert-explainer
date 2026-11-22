@@ -87,8 +87,9 @@ def test_no_real_identifier_or_ground_truth_reaches_the_llm() -> None:
     llm = ScriptedLLM("{}", "{}")
     Explainer(KB, llm).explain(_alert("PortScan", context_text="host web-01 owned by j.smith"))
     sent = json.dumps(llm.calls)
-    assert not any(v in sent for v in REAL_VALUES - {"web-01", "j.smith"})
-    # free text is pseudonymised on Day 10 (Presidio); until then only structured fields are
+    # Day 10: the hostname and username in the free text are redacted too (they are known from
+    # the alert's own structured fields, so even the bare TokenMap catches them)
+    assert not any(v in sent for v in REAL_VALUES)
     assert "true_label" not in sent and "provenance" not in sent and "row_id" not in sent
 
 

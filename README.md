@@ -8,14 +8,16 @@ English at two levels: a short **manager view** (what happened, how serious, wha
 before the LLM sees them, the API is authenticated and role-based, every action is audit-logged, and a
 prompt-injection suite runs in CI.
 
-> **Status (21 Nov 2026):** Days 1–9 code done: repo, data pipeline, LightGBM baseline, PyTorch MLP
+> **Status (22 Nov 2026):** Days 1–11 code done: repo, data pipeline, LightGBM baseline, PyTorch MLP
 > with tuning and a focal-loss ablation, cross-day robustness test, model comparison and model cards;
 > synthetic asset inventory, deterministic severity, per-alert SHAP / Integrated Gradients
 > attributions and the `Alert` builder; a pinned MITRE ATT&CK knowledge base with a verified
 > family → technique mapping and an embedding fallback; a local-LLM explainer (Ollama, JSON-schema
 > output, manager and analyst views) behind an output validator with a deterministic template
-> fallback, and faithfulness/readability metrics. The privacy and API layers follow
-> (see `docs/devlog.md`).
+> fallback, and faithfulness/readability metrics; **Presidio pseudonymisation of free text with a
+> Fernet-encrypted vault (Day 10); a FastAPI service with OAuth2/JWT, Argon2, three roles, rate
+> limits and a hash-chained, append-only audit log on PostgreSQL (Day 11)**. The prompt-injection
+> suite and the dashboard follow (see `docs/devlog.md`).
 
 ## Design principles
 
@@ -52,6 +54,16 @@ make alerts                     # Days 6–7: inventory, 100 alerts, ATT&CK KB, 
 ollama pull qwen2.5:7b-instruct # or a 3–4B model on a Mac with 8 GB RAM; set OLLAMA_MODEL in .env
 make explain                    # 20 alerts explained, validated, metrics written
 make explain-template           # the template-only baseline for comparison
+
+# Day 10: privacy check (no LLM needed): plants identifiers in every alert's log text and checks
+# that none reaches the LLM messages
+make privacy-check
+
+# Day 11: the API (fill JWT_SECRET, FERNET_KEY, APP_DB_PASSWORD in .env first)
+make up                                                    # db + migrations + api in Docker
+docker compose exec api ae create-user --username alice --role analyst
+open http://127.0.0.1:8000/docs                            # try it: Authorize, then the endpoints
+# or without Docker: make db-up && make migrate && uv run ae create-user ... && make api
 ```
 
 | Command | Output |
@@ -74,6 +86,34 @@ make explain-template           # the template-only baseline for comparison
 | `uv run ae explain --llm none` | Template explanations only (no LLM): the fallback baseline |
 | `uv run ae explain --llm replay` | Re-runs from the recorded responses in `data/explanations/responses_<model>.jsonl`, no model needed |
 | `uv run ae eval-explanations` | Re-validates the stored raw outputs with the current validator and rewrites the metrics |
+| `uv run ae privacy-check` | `reports/privacy_check.{json,md}`: identifiers planted in each alert's free text (with evasions) vs. found in the exact LLM messages (target 0); Presidio vs. safety-net catches |
+| `uv run ae vault-rotate` | Re-encrypts the vault with the first key in `FERNET_KEY` (rotation) |
+| `uv run ae init-db` | Alembic `upgrade head` (uses `MIGRATION_DATABASE_URL`, the schema owner) |
+| `uv run ae create-user --username U --role viewer\|analyst\|admin` | Adds an API user; the password is prompted (Argon2id) |
+| `uv run ae load-alerts` | Imports `data/alerts/alerts_<model>.json` into the database, pseudonymised |
+| `uv run ae api` | The API on `http://127.0.0.1:8000` (OpenAPI docs at `/docs`) |
+| `uv run ae audit-verify` | Re-computes the audit log's hash chain; fails if any entry was altered or removed |
+| `uv run ae retention --days N` | Deletes alerts/explanations older than N days, shreds vault entries nothing refers to |
+
+### API
+
+| Method & path | Who | What |
+|---|---|---|
+| `POST /auth/token` | anyone (5/min per IP) | OAuth2 password flow → 20-minute HS256 JWT |
+| `GET /users/me` | any role | Current user |
+| `GET /alerts?severity=&family=&page=` | viewer, analyst, admin | Paginated summaries (tokens only) |
+| `GET /alerts/{id}` | viewer, analyst, admin | Viewers and admins: manager view. Analysts: analyst view and the full alert |
+| `GET /alerts/{id}?reveal=true` | analyst | Real identifiers from the vault; audit-logged with the tokens revealed |
+| `POST /alerts/{id}/explain?audience=` | analyst (10/min) | New explanation (LLM → validator → template fallback); one LLM call at a time, else 503 |
+| `POST /detect`, `POST /detect/parquet` | analyst | Score flows, create alerts (stored pseudonymised) |
+| `GET/POST /users`, `PATCH /users/{name}` | admin | User management (the last admin cannot be removed) |
+| `GET /audit?from=&to=&action=`, `GET /audit/verify` | admin | Audit entries; hash-chain check |
+| `GET /metrics` | admin | Alert, explanation, vault and user counts |
+| `GET /health` | anyone | Liveness |
+
+Admins manage accounts but cannot reveal identities or see the analyst view (separation of duties).
+`tests/api/test_roles.py` calls every route as anonymous, viewer, analyst and admin, and fails if a
+route is added without an entry in its permission table.
 
 ## Troubleshooting
 
@@ -166,6 +206,24 @@ What v2 fixed and what it did not:
 - One port-scan explanation swapped the roles: it called our server the scanner and advised
   blocking it. The role check rejects that; the template is shown instead.
 
+**Privacy and API** (Days 10–11)
+
+| Metric | Value |
+|---|---|
+| Identifiers reaching the LLM: 100 real LightGBM alerts, 947 planted identifiers (zero-padded, full-width and IPv4-mapped IPs, a Cyrillic look-alike letter, FQDNs, full names, e-mails) | **0 alerts, 0 identifiers** |
+| Redacted, by type | 487 IPs, 391 hostnames, 294 usernames/names, 194 e-mails, 1 other person name |
+| Missed by Presidio, caught only by the regex safety net | 97 IPs (the zero-padded ones, which Presidio's IP validator rejects) |
+| Redaction + payload + prompt time per alert (Presidio, CPU) | 9.8 ms median, 18.6 ms p95 |
+| Fuzzing (Hypothesis): random text with embedded identifiers, 400 + 60 cases | 0 survive redaction |
+| Identifiers stored outside the encrypted vault (alerts, explanations, audit log; checked in the API tests) | 0 |
+| Role tests: 14 routes × anonymous + 3 roles | all pass; a new route without a role entry fails CI |
+| Audit log | UPDATE/DELETE refused by trigger (SQLite and PostgreSQL) and by grants (the app role has INSERT/SELECT only); edits that bypass both break the hash chain |
+
+From `uv run ae privacy-check` (`reports/privacy_check.md`). The same check runs in CI on 12
+synthetic alerts (106 planted identifiers, 0 leaks) with both the Presidio and the regex-only
+backend. Without the safety net, roughly one planted IP in five would have reached the model:
+measured, not assumed.
+
 ## Layout
 
 ```
@@ -176,11 +234,18 @@ src/alert_explainer/
   explain/  schemas.py  attack_kb.py  retrieve.py  retrieval_check.py
             payload.py  prompts.py  llm.py  explainer.py  validator.py  fallback.py
             readability.py  evaluate.py  run.py
-  privacy/  pseudonymise.py                 (structured fields; Presidio + vault on Day 10)
-  api/  ui/                                 (Days 11–13)
+  privacy/  pseudonymise.py  vault.py  alerts.py  leak_check.py
+  api/      main.py  auth.py  deps.py  models.py  schemas.py  services.py  store.py  audit.py
+            retention.py  routes/{auth,alerts,detect,admin}.py
+  db.py     SQLAlchemy engine, sessions, base       ui/  (Day 13)
+migrations/                                  Alembic (0001: schema, audit triggers, app-role grants)
+docker/postgres/init-app-role.sh             creates the limited role the API connects as
 tests/unit/                                  ETL, labels, splits, LightGBM, MLP, cross-day, comparison,
                                              severity, inventory, attribution, alerts, ATT&CK KB, retrieval,
-                                             payload/prompt, validator, fallback, explainer, readability
+                                             payload/prompt, validator, fallback, explainer, readability,
+                                             pseudonymiser (+ Hypothesis fuzzing), vault, privacy check
+tests/api/                                   auth/JWT, role matrix, alert views + reveal, detect,
+                                             audit/retention, migrations (+ PostgreSQL in CI)
 docs/       devlog.md  data_card.md  severity_rules.md
 ```
 

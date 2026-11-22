@@ -35,7 +35,7 @@ from alert_explainer.explain.validator import (
     validate,
     validate_explanation,
 )
-from alert_explainer.privacy.pseudonymise import TokenMap
+from alert_explainer.privacy.pseudonymise import Pseudonymiser, TokenMap
 
 MAX_RAW_CHARS = 20_000  # stored per attempt; anything longer is a flood and is cut
 
@@ -87,13 +87,15 @@ class Explainer:
         kb: KnowledgeBase,
         llm: LLMClient | None,
         retriever: Retriever | None = None,
-        tokens: TokenMap | None = None,
+        tokens: TokenMap | Pseudonymiser | None = None,
         max_attempts: int = 2,
     ) -> None:
+        """``tokens``: a ``Pseudonymiser`` (Presidio + inventory deny-lists; what the CLI and the
+        API use) or a bare ``TokenMap`` (structured fields + the regex pass on free text)."""
         self.kb = kb
         self.llm = llm
         self.retriever = retriever or Retriever(kb)
-        self.tokens = tokens or TokenMap()
+        self.tokens: TokenMap | Pseudonymiser = tokens if tokens is not None else TokenMap()
         self.max_attempts = max_attempts
         self.schema = output_schema()
         self.prompt_hash = prompt_hash()

@@ -407,3 +407,122 @@ explanations and their evaluation now work end to end.
   comparison matters for this attack. Compare copy rate, Flesch, role failures with v2.
 - Day 14 ablations: a larger model (`qwen2.5:7b-instruct`) and grounding on/off.
 - Day 10: Presidio for `context_text` and the Fernet vault; then the leak test covers free text too.
+
+## Days 10–11 (built Sun 22 Nov 2026)
+
+Day 10: Presidio pseudonymiser for free text, Fernet vault, Hypothesis tests. Day 11: FastAPI,
+SQLAlchemy models, Alembic, OAuth2/JWT, pwdlib, roles, rate limits, audit log.
+
+### Built
+- `privacy/pseudonymise.py`: `Pseudonymiser` redacts free text in two passes. Pass 1 is
+  **Presidio** with only the recognisers needed: the IP recogniser, an e-mail pattern, spaCy
+  `en_core_web_sm` NER for person names, and deny-lists from the inventory (hostnames, usernames,
+  full names, e-mails). Pass 2 is a **deterministic regex safety net**, always run: lenient IPv4
+  (zero padding allowed), IPv6 (IPv4-mapped mapped back to the IPv4 host), e-mail, the
+  inventory terms, plus every non-IP value already tokenised from the alert's own structured
+  fields. Before matching, text is folded with NFKC and a Cyrillic/Greek look-alike table.
+  `RedactionStats` counts what each pass caught. `TokenMap` is idempotent: an existing token passes
+  through unchanged, so a stored, pseudonymised alert can be explained without being renumbered.
+  Full names map to the owner's `USER` token; unknown names get `PERSON` tokens.
+- `privacy/vault.py`: `pseudonym_vault` table. Values are Fernet-encrypted (`MultiFernet`, so
+  `FERNET_KEY` can list keys for rotation). An HMAC-SHA256 blind index finds the same value again
+  without decrypting. `(entity, seq)` and `(entity, index)` are unique, and a clash is retried.
+  `rotate()` re-encrypts and re-indexes; `purge()` shreds entries.
+- `privacy/alerts.py`: alerts are pseudonymised **at rest** too (the IPs in `Flow ID` included).
+  `reveal()` swaps tokens back for real values.
+- `privacy/leak_check.py` + `ae privacy-check`: plants each alert's identifiers in synthetic log
+  text, with evasions (upper case, FQDN, full name, e-mail, padded / full-width / IPv4-mapped
+  IPs, a Cyrillic letter, an external IP). It runs `Explainer.prepare` and scans the exact
+  messages the LLM would get.
+- `db.py`, `api/models.py`: SQLAlchemy 2 tables `users`, `alerts`, `explanations`,
+  `audit_log` (+ the vault). Timestamps are UTC-aware on every engine.
+- `migrations/` (Alembic `0001`): the schema, the append-only triggers on SQLite and
+  PostgreSQL (UPDATE/DELETE, and TRUNCATE on PostgreSQL), and grants for the app role.
+- `docker/postgres/init-app-role.sh`: creates `ae_app`. The schema owner runs migrations; the API
+  connects as `ae_app`, which has **INSERT/SELECT only** on `audit_log`.
+- `api/auth.py`: Argon2id via pwdlib. A login for an unknown user still costs one dummy verify.
+  JWTs are HS256 only, all claims required, 20 minutes. The secret must be ≥ 32 bytes and not
+  the placeholder, or the service refuses to start.
+- `api/deps.py`: `require_role(...)` dependencies, a session per request, and a SlowAPI limiter
+  whose limits are read from settings. The DB role is re-checked on every request. Denials are
+  audit-logged.
+- `api/audit.py`: hash-chained entries (`row_hash = SHA-256(prev_hash | canonical row)`). On
+  PostgreSQL an advisory lock serialises writers. `verify_chain()` → `GET /audit/verify` and
+  `ae audit-verify`.
+- `api/routes/`: auth, alerts (list / view by role / reveal / explain), detect (JSON + Parquet),
+  admin (users, audit, metrics). `api/main.py`: strict CORS, security headers, a body-size
+  cap, generic 429 bodies, and a switch for the docs.
+- `api/retention.py` + `ae retention`: deletes old alerts and explanations, then shreds vault
+  entries that no remaining row mentions. The run itself is audited.
+- CLI: `privacy-check`, `vault-rotate`, `init-db`, `create-user`, `load-alerts`, `audit-verify`,
+  `retention`, `api`. Makefile: `privacy-check`, `migrate`, `api`, `up`, `test-postgres`, etc.
+- Dockerfile (non-root, `libgomp1`, `uv sync --locked --no-dev`; data and models mounted
+  read-only; `.env` kept out by `.dockerignore`). Compose adds a `migrate` job and the `api`
+  service (Ollama on the host via `host.docker.internal`).
+- CI: a `postgres` job runs the init script, the migration and the append-only checks against
+  PostgreSQL 16 as `ae_app`.
+- Tests: 19 new unit tests (pseudonymiser, Hypothesis fuzzing with 760 generated cases, vault, privacy check) and 111 API
+  tests (1 PostgreSQL-only, skipped without a database). 502 pass in total. The full API path was also run against a local PostgreSQL 16 as the
+  app role: login, list, explain, reveal, chain verify, and a refused `UPDATE audit_log`.
+
+### Decisions
+- **Exact deny-lists for the inventory, NER only for names outside it.** spaCy's small model
+  does not know `fin-ws-003` is a host (blueprint §17). Matching inventory values exactly is
+  reliable, and in a real deployment the CMDB is the source.
+- **Presidio's predefined registry is not loaded.** Its e-mail recogniser checks domains with
+  `tldextract`, which downloads the public-suffix list at runtime. It also rejects
+  `corp.example`, so it would miss every synthetic e-mail. The other recognisers (cards,
+  phones, …) are irrelevant and slow.
+- **A safety net after Presidio, counted.** In the CI check, Presidio's IP validator rejects
+  zero-padded addresses (`192.168.010.050`); the regex pass caught all 9. A pass that silently
+  covers for another hides regressions, so the counts are reported.
+- **Redact, then truncate.** Untrusted text is cut to 4 × the field limit (a flood guard for
+  spaCy), redacted, then cut to 300 characters. An identifier straddling the limit therefore
+  cannot survive in pieces.
+- **Known values feed the regex pass.** A hostname in the alert's `dst_host` is redacted from its
+  free text even with no inventory. This also closed the Day 8 gap that
+  `test_no_real_identifier_or_ground_truth_reaches_the_llm` documented; it now checks all values.
+- **Not caught, by design:** an identifier glued to other word characters (`xweb-01`), and
+  unusual names spaCy misses. These go in the DPIA as residual risk.
+- **Blind index, not deterministic encryption.** Fernet is randomised (good). The HMAC index only
+  reveals equality, and only to someone with the key.
+- **Retention shreds, never deletes, vault rows.** If `IP_07` could be reused after deletion,
+  an old explanation would silently point at a different host. A value seen again after
+  shredding gets a new token. With a vault attached, `TokenMap` always asks the store, so a
+  shredded value cannot be revealed from a process's memory either.
+- **Alerts are stored pseudonymised.** The tests scan every row of `alerts`, `explanations`,
+  `audit_log` and `users` for inventory values: none. The vault is the only place identities
+  exist, and only encrypted.
+- **The database is the authority for roles.** The token's role must match the user's current
+  role, so a demotion or a disable takes effect immediately, not at token expiry.
+- **Admins cannot reveal identities or see the analyst view** (separation of duties). The last
+  active admin cannot be disabled or demoted.
+- **Append-only twice, tamper-evident once.** The trigger stops accidents and the app role. Grants
+  stop the app role even if the trigger is dropped. The hash chain detects edits by anyone who
+  bypasses both: a superuser in this Compose setup, where `POSTGRES_USER` is a superuser.
+- **Explanations are not generated in `/detect`.** At about 50 s per LLM call, a batch of flows
+  would queue hundreds of calls. `/explain` is analyst-triggered, rate-limited, and uses one LLM
+  slot; a request that cannot get it within 2 s gets 503 + `Retry-After`. If Ollama is down, the
+  explainer records the error and shows the template, so the API still answers correctly.
+- **Role coverage is enforced, not hoped for.** `test_roles.py` walks the app's routes. A route
+  missing from the permission table fails, and so does a route whose dependency declares different
+  roles than the table.
+- **The API uses TF-IDF for the ATT&CK fallback in Docker** (`AE_API_EMBEDDER=tfidf`), because the
+  MiniLM weights are not in the image. On the host it uses MiniLM, as on Days 7–8.
+- **New dependencies:** presidio-analyzer/-anonymizer, spaCy + `en_core_web_sm` (pinned wheel
+  URL), cryptography, FastAPI, uvicorn, python-multipart, PyJWT, pwdlib[argon2], SlowAPI,
+  SQLAlchemy, Alembic, psycopg[binary], httpx.
+
+### Privacy check on the real alerts (Sun 22 Nov, Mac, Presidio backend)
+- 100 LightGBM alerts, 947 identifiers planted → **0 alerts with an identifier in the LLM
+  messages**. Redacted: 487 IPs, 391 hostnames, 294 usernames/names, 194 e-mails, 1 other name.
+- **97 IPs were caught only by the regex safety net**: all the zero-padded ones (one per alert, in
+  `peer 192.168.010.050` template, which fits in 97 of the 100 texts). Without the second pass that is a 20% IP leak rate on
+  this test, which is the argument for keeping both passes and counting them.
+- 9.8 ms median per alert for retrieval, payload (with redaction) and prompt; noise next to
+  the ~50 s LLM call.
+
+### Open
+- Day 12: the prompt-injection suite goes through `context_text`, which is now redacted before the
+  model sees it; measure that redaction does not hide the injected instructions from the test.
+- Day 13: the Streamlit dashboard on top of this API.

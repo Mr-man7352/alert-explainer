@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.git
+.venv
+data
+models
+reports
+docs
+tests
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.DS_Store

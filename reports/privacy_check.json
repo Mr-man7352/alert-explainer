@@ -1,0 +1,27 @@
+{
+  "backend": "presidio",
+  "alerts": 100,
+  "identifiers_planted": 947,
+  "alerts_with_a_leak": 0,
+  "leaked_values": 0,
+  "leaking_alert_ids": [],
+  "redaction": {
+    "texts": 100,
+    "redacted_by_entity": {
+      "host": 391,
+      "ip": 487,
+      "user": 294,
+      "email": 194,
+      "person": 1
+    },
+    "caught_only_by_safety_net": {
+      "ip": 97
+    }
+  },
+  "prepare_ms": {
+    "median": 9.78,
+    "p95": 18.58,
+    "includes": "retrieval + payload (structured tokens + free-text redaction) + prompt"
+  },
+  "seed": 42
+}

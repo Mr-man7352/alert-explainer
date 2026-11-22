@@ -1,4 +1,4 @@
-.PHONY: setup lint format test db-up db-down etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations
+.PHONY: setup lint format test test-postgres db-up db-down migrate api up privacy-check load-alerts audit-verify retention etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations
 
 setup:            ## install deps and git hooks
 	uv sync
@@ -21,6 +21,30 @@ test:
 
 db-up:
 	docker compose up -d db
+
+migrate:          ## Day 11: create/upgrade the schema (MIGRATION_DATABASE_URL, else DATABASE_URL)
+	uv run ae init-db
+
+api:              ## Day 11: run the API on http://127.0.0.1:8000 (docs at /docs)
+	uv run ae api
+
+up:               ## Day 11: db + migrations + api in Docker
+	docker compose up -d --build
+
+test-postgres:    ## Day 11: PostgreSQL-only checks, as the app role (after `make db-up migrate`)
+	AE_TEST_POSTGRES_URL="$$(grep '^DATABASE_URL=' .env | cut -d= -f2-)" uv run pytest tests/api/test_migrations.py -k postgres -rs
+
+privacy-check:    ## Day 10: no identifier reaches the LLM → reports/privacy_check.{json,md}
+	uv run ae privacy-check --model lgbm
+
+load-alerts:      ## Day 11: import data/alerts/alerts_lgbm.json into the database (pseudonymised)
+	uv run ae load-alerts --model lgbm
+
+audit-verify:     ## Day 11: check the audit log's hash chain
+	uv run ae audit-verify
+
+retention:        ## Day 11: delete alerts older than AE_RETENTION_DAYS, shred unused vault entries
+	uv run ae retention
 
 db-down:
 	docker compose down

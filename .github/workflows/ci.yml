@@ -1,6 +1,7 @@
-# CI for Days 1–9. Day 12 adds Bandit, pip-audit and the prompt-injection suite.
-# Tests use synthetic data, a hand-built STIX bundle, a TF-IDF embedder and fake LLM clients:
-# no downloads and no model.
+# CI for Days 1–11. Day 12 adds Bandit, pip-audit and the prompt-injection suite.
+# Tests use synthetic data, a hand-built STIX bundle, a TF-IDF embedder, fake LLM clients and
+# SQLite: no downloads and no model. The `postgres` job runs the migration and the append-only
+# checks against a real PostgreSQL 16 with the two-role setup used in Docker Compose.
 name: ci
 on:
   push:
@@ -30,3 +31,34 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: alert_explainer
+          POSTGRES_PASSWORD: ci-owner-password
+          POSTGRES_DB: alert_explainer
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U alert_explainer" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      POSTGRES_USER: alert_explainer
+      POSTGRES_DB: alert_explainer
+      APP_DB_PASSWORD: ci-app-password
+      PGHOST: localhost
+      PGPASSWORD: ci-owner-password
+      MIGRATION_DATABASE_URL: postgresql+psycopg://alert_explainer:ci-owner-password@localhost:5432/alert_explainer
+      AE_TEST_POSTGRES_URL: postgresql+psycopg://ae_app:ci-app-password@localhost:5432/alert_explainer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: sh docker/postgres/init-app-role.sh
+      - run: uv run alembic upgrade head
+      - run: uv run pytest tests/api/test_migrations.py -rs

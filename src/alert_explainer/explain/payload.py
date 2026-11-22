@@ -6,9 +6,11 @@ rounded numbers). Attributions, the attack score, the severity rule, the source 
 ground truth are never included.
 
 ``sanitise_untrusted`` is applied to every piece of free text that ends up inside a data block:
-it normalises Unicode (NFKC, so homoglyph and full-width tricks collapse to plain characters),
-drops control and zero-width characters, replaces angle brackets so the text cannot close a
-``</ALERT_DATA>`` delimiter, and truncates to the field limit.
+it normalises Unicode (NFKC, so full-width tricks collapse to plain characters), drops control
+and zero-width characters, replaces angle brackets so the text cannot close a ``</ALERT_DATA>``
+delimiter, and truncates to the field limit. For ``context_text`` (attacker-controllable) it also
+folds Cyrillic/Greek look-alike letters and runs the Day 10 pseudonymiser *before* truncating, so
+an identifier cannot survive by being cut in half at the limit.
 """
 
 from __future__ import annotations
@@ -16,11 +18,12 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from collections.abc import Callable
 from typing import Any
 
 from alert_explainer.explain.retrieve import FAMILY_DESCRIPTION, SERVICES
 from alert_explainer.explain.schemas import CONTEXT_TEXT_MAX, LLM_FIELDS, Alert, TopFeature
-from alert_explainer.privacy.pseudonymise import FIELD_ENTITY, TokenMap
+from alert_explainer.privacy.pseudonymise import FIELD_ENTITY, Pseudonymiser, TokenMap, fold
 
 # Reading order for the model; must cover exactly LLM_FIELDS (checked at import).
 PAYLOAD_ORDER: tuple[str, ...] = (
@@ -51,12 +54,22 @@ if set(PAYLOAD_ORDER) != LLM_FIELDS:  # pragma: no cover - guards future edits o
 ZERO_WIDTH = re.compile("[​-‏ - ⁠-⁯﻿]")
 
 
-def sanitise_untrusted(text: str | None, limit: int = CONTEXT_TEXT_MAX) -> str | None:
+PRE_REDACTION_FACTOR = 4  # untrusted text kept for redaction: 4 × the limit (flood guard)
+
+
+def sanitise_untrusted(
+    text: str | None,
+    limit: int = CONTEXT_TEXT_MAX,
+    redact: Callable[[str], str] | None = None,
+) -> str | None:
     if text is None:
         return None
     text = unicodedata.normalize("NFKC", text)
     text = ZERO_WIDTH.sub("", text)
     text = "".join(ch if (ch.isprintable() or ch == " ") else " " for ch in text)
+    if redact is not None:
+        # Cut a flood first (spaCy cost), then redact, then truncate to the limit.
+        text = redact(fold(text[: limit * PRE_REDACTION_FACTOR]))
     text = text.replace("<", "‹").replace(">", "›")
     text = re.sub(r"\s+", " ", text).strip()
     if len(text) > limit:
@@ -98,8 +111,14 @@ def feature_entry(f: TopFeature, rank: int) -> dict[str, Any]:
     return entry
 
 
-def llm_payload(alert: Alert, tokens: TokenMap) -> dict[str, Any]:
-    """The pseudonymised, minimised ALERT_DATA block for one alert."""
+def llm_payload(alert: Alert, tokens: TokenMap | Pseudonymiser) -> dict[str, Any]:
+    """The pseudonymised, minimised ALERT_DATA block for one alert.
+
+    With a bare ``TokenMap`` free text is still redacted, by the deterministic regex pass only
+    (no Presidio, no inventory deny-lists); pass a ``Pseudonymiser`` built from the inventory for
+    the full redaction.
+    """
+    pseudo = tokens if isinstance(tokens, Pseudonymiser) else Pseudonymiser(tokens, backend="regex")
     raw = alert.model_dump()
     payload: dict[str, Any] = {}
     for name in PAYLOAD_ORDER:
@@ -107,13 +126,13 @@ def llm_payload(alert: Alert, tokens: TokenMap) -> dict[str, Any]:
         if value is None or value == []:
             continue
         if name in FIELD_ENTITY:
-            value = tokens.token(FIELD_ENTITY[name], str(value))
+            value = pseudo.token(FIELD_ENTITY[name], str(value))
         elif name == "confidence":
             value = round(float(value), 3)
         elif name == "top_features":
             value = [feature_entry(f, i) for i, f in enumerate(alert.top_features, 1)]
         elif name == "context_text":
-            value = sanitise_untrusted(value)
+            value = sanitise_untrusted(value, redact=pseudo.redact)
         payload[name] = value
         if name == "dst_port" and alert.dst_port in SERVICES:
             payload["dst_service"] = SERVICES[alert.dst_port]

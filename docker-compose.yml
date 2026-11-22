@@ -1,5 +1,12 @@
-# Day 1: PostgreSQL only. The API and dashboard services are added on Days 11 and 13.
+# Day 11: PostgreSQL + a one-off migration job + the API. The dashboard is added on Day 13.
 # Ollama runs on the host (it needs the Mac GPU), not in a container.
+#
+#   docker compose up -d --build        # db, migrations, api on http://127.0.0.1:8000
+#   docker compose exec api ae create-user --username alice --role analyst
+#
+# Two database roles: POSTGRES_USER owns the schema and runs the migrations; the API connects
+# as APP_DB_USER, which has only INSERT/SELECT on audit_log (docker/postgres/init-app-role.sh
+# creates it when the volume is first initialised).
 services:
   db:
     image: postgres:16-alpine
@@ -10,11 +17,45 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"   # bound to localhost only
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  migrate:
+    build: .
+    env_file: .env
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      APP_DB_USER: ${APP_DB_USER:-ae_app}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    container_name: alert-explainer-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-ae_app}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+      OLLAMA_HOST: http://host.docker.internal:11434
+      AE_API_EMBEDDER: tfidf   # the MiniLM weights are not in the image
+      AE_API_DOCS: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data:ro
+      - ./models:/app/models:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata: {}

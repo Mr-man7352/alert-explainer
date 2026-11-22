@@ -5,8 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from alert_explainer.config import Settings, get_settings
+
+if TYPE_CHECKING:
+    from alert_explainer.api.services import Services
 
 
 def _cmd_etl(raw: Path, processed: Path, reports: Path, docs: Path | None) -> None:
@@ -153,6 +157,139 @@ def _print_metrics(m: dict) -> None:
     )
 
 
+# --------------------------------------------------------------------------- Days 10–11
+
+
+def _services(s: Settings) -> Services:
+    from alert_explainer.api.auth import AuthConfigError
+    from alert_explainer.api.services import build_services
+    from alert_explainer.privacy.vault import VaultError
+
+    try:
+        return build_services(s)
+    except (AuthConfigError, VaultError) as e:
+        raise SystemExit(f"{e}\n(set it in .env; see .env.example)") from e
+
+
+def _cmd_privacy_check(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.data.inventory import Inventory
+    from alert_explainer.explain.attack_kb import load_kb
+    from alert_explainer.privacy.leak_check import run_privacy_check
+
+    inv_path = s.data_dir / "inventory.csv"
+    alerts_path = s.data_dir / "alerts" / f"alerts_{args.model}.json"
+    for path, how in (
+        (inv_path, "ae inventory"),
+        (alerts_path, f"ae build-alerts --model {args.model}"),
+    ):
+        if not path.exists():
+            raise SystemExit(f"{path} not found; run `uv run {how}` first")
+    r = run_privacy_check(
+        alerts_path, Inventory.load(inv_path), load_kb(s.attack_dir), s.reports_dir,
+        backend=args.backend, seed=s.seed,
+    )  # fmt: skip
+    print(
+        f"{r['alerts']} alerts, {r['identifiers_planted']} identifiers planted → "
+        f"{r['alerts_with_a_leak']} alerts with a leak in the LLM messages "
+        f"(redacted {r['redaction']['redacted_by_entity']}; safety net only "
+        f"{r['redaction']['caught_only_by_safety_net'] or 'none'}; "
+        f"prepare median {r['prepare_ms']['median']} ms)"
+    )
+    print(f"Wrote {s.reports_dir / 'privacy_check.md'}")
+    if r["alerts_with_a_leak"]:
+        raise SystemExit(1)
+
+
+def _cmd_init_db(s: Settings) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    from alert_explainer.config import PROJECT_ROOT
+
+    if s.database_url.startswith("sqlite:///"):
+        Path(s.database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+    command.upgrade(Config(str(PROJECT_ROOT / "alembic.ini")), "head")
+    print("Database schema is at the latest migration")
+
+
+def _cmd_create_user(args: argparse.Namespace, s: Settings) -> None:
+    import getpass
+    import os
+
+    from sqlalchemy import select
+
+    from alert_explainer.api import audit
+    from alert_explainer.api.auth import hash_password
+    from alert_explainer.api.models import User
+    from alert_explainer.db import session_scope
+
+    svc = _services(s)
+    password = os.environ.get("AE_NEW_USER_PASSWORD") or getpass.getpass(
+        f"Password for {args.username} (12+ characters): "
+    )
+    try:
+        hashed = hash_password(password)
+    except ValueError as e:
+        raise SystemExit(str(e)) from e
+    with session_scope(svc.sessions) as session:
+        if session.scalar(select(User).where(User.username == args.username)) is not None:
+            raise SystemExit(f"user {args.username} already exists")
+        session.add(User(username=args.username, hashed_password=hashed, role=args.role))
+        audit.record(
+            session, "user.create", "cli", "admin", args.username, detail={"role": args.role}
+        )
+    print(f"Created {args.role} {args.username}")
+
+
+def _cmd_load_alerts(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.api.store import store_alert
+    from alert_explainer.db import session_scope
+    from alert_explainer.explain.schemas import Alert
+
+    svc = _services(s)
+    path = s.data_dir / "alerts" / f"alerts_{args.model}.json"
+    if not path.exists():
+        raise SystemExit(f"{path} not found; run `uv run ae build-alerts --model {args.model}`")
+    alerts = [Alert.model_validate(a) for a in json.loads(path.read_text())]
+    added = 0
+    with session_scope(svc.sessions) as session:
+        for a in alerts:
+            added += store_alert(session, a, svc.pseudonymiser, "cli") is not None
+        from alert_explainer.api import audit
+
+        audit.record(
+            session, "alerts.import", "cli", "admin", detail={"file": path.name, "added": added}
+        )
+    print(f"Imported {added} new alerts from {path} (pseudonymised); vault: {svc.vault.count()}")
+
+
+def _cmd_audit_verify(s: Settings) -> None:
+    from alert_explainer.api.audit import verify_chain
+    from alert_explainer.db import session_scope
+
+    svc = _services(s)
+    with session_scope(svc.sessions) as session:
+        check = verify_chain(session)
+    if check.ok:
+        print(f"Audit chain intact: {check.entries} entries")
+    else:
+        raise SystemExit(f"Audit chain BROKEN at entry {check.first_bad_id}: {check.reason}")
+
+
+def _cmd_retention(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.api.retention import run_retention
+
+    svc = _services(s)
+    print(
+        json.dumps(run_retention(svc.sessions, svc.vault, args.days or s.retention_days), indent=2)
+    )
+
+
+def _cmd_vault_rotate(s: Settings) -> None:
+    svc = _services(s)
+    print(f"Re-encrypted {svc.vault.rotate()} vault entries with the first FERNET_KEY")
+
+
 def main(argv: list[str] | None = None) -> None:
     s = get_settings()
     parser = argparse.ArgumentParser(prog="ae", description="Alert Explainer pipeline")
@@ -268,6 +405,32 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--rows", type=int, default=2000)
     p.add_argument("--device", default=s.device)
 
+    p = sub.add_parser(
+        "privacy-check",
+        help="Day 10: plant identifiers in alert text, check none reach the LLM → reports/",
+    )
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm")
+    p.add_argument("--backend", choices=["presidio", "regex"], default="presidio")
+
+    sub.add_parser("vault-rotate", help="Day 10: re-encrypt the vault with the first FERNET_KEY")
+    sub.add_parser("init-db", help="Day 11: create/upgrade the database schema (Alembic)")
+
+    p = sub.add_parser("create-user", help="Day 11: add an API user (password prompted)")
+    p.add_argument("--username", required=True)
+    p.add_argument("--role", choices=["viewer", "analyst", "admin"], required=True)
+
+    p = sub.add_parser("load-alerts", help="Day 11: import data/alerts/alerts_<model>.json")
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm")
+
+    sub.add_parser("audit-verify", help="Day 11: check the audit log's hash chain")
+
+    p = sub.add_parser("retention", help="Day 11: delete old alerts, shred unused vault entries")
+    p.add_argument("--days", type=int, default=None, help="default: AE_RETENTION_DAYS (30)")
+
+    p = sub.add_parser("api", help="Day 11: run the FastAPI service (uvicorn)")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args(argv)
 
     if args.command == "etl":
@@ -368,6 +531,24 @@ def main(argv: list[str] | None = None) -> None:
         m = run_eval(path, s.data_dir / "alerts" / f"alerts_{args.model}.json", s.reports_dir, name)
         _print_metrics(m)
         print(f"Wrote {s.reports_dir / f'explanation_metrics_{name}.md'}")
+    elif args.command == "privacy-check":
+        _cmd_privacy_check(args, s)
+    elif args.command == "vault-rotate":
+        _cmd_vault_rotate(s)
+    elif args.command == "init-db":
+        _cmd_init_db(s)
+    elif args.command == "create-user":
+        _cmd_create_user(args, s)
+    elif args.command == "load-alerts":
+        _cmd_load_alerts(args, s)
+    elif args.command == "audit-verify":
+        _cmd_audit_verify(s)
+    elif args.command == "retention":
+        _cmd_retention(args, s)
+    elif args.command == "api":
+        from alert_explainer.api.main import run
+
+        run(args.host, args.port)
     elif args.command == "make-synthetic":
         from alert_explainer.data.synthetic import make_synthetic
 
