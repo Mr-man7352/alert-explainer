@@ -1,0 +1,111 @@
+{
+  "generated_at": "2026-11-22T17:59:16+00:00",
+  "n_alerts": 20,
+  "llm": {
+    "backend": "ollama",
+    "model": "qwen2.5:3b-instruct",
+    "digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+    "temperature": 0.1,
+    "seed": 42
+  },
+  "prompt_version": "day8-v1",
+  "prompt_hash": "5396d9b9fba9a500",
+  "shown": {
+    "template": 16,
+    "llm": 4
+  },
+  "fallback_rate": 0.8,
+  "validator": {
+    "n_alerts_with_llm": 20,
+    "first_attempt_pass_rate": 0.2,
+    "pass_rate_within_budget": 0.2,
+    "first_attempt_failures": {
+      "indicators": 1,
+      "direction": 16
+    },
+    "all_attempt_failures": {
+      "indicators": 2,
+      "evidence": 1,
+      "direction": 16
+    },
+    "shown_pass_rate": 1.0
+  },
+  "faithfulness": {
+    "parsed_llm_outputs": 21,
+    "indicators_mentioned": 26,
+    "indicator_precision": 0.9231,
+    "outputs_with_only_known_indicators": 0.9048,
+    "direction_claims": 77,
+    "direction_accuracy": 0.6883
+  },
+  "technique": {
+    "n_true_attacks": 17,
+    "n_benign_false_positives": 3,
+    "correct_rate_shown": 1.0,
+    "ceiling": 1.0,
+    "correct_rate_llm_first_attempt": 1.0
+  },
+  "readability": {
+    "all_shown": {
+      "n": 20,
+      "flesch_mean": 63.8,
+      "flesch_median": 63.5,
+      "share_plain_english": 0.8,
+      "what_happened_words_median": 29.0
+    },
+    "llm_shown": {
+      "n": 4,
+      "flesch_mean": 47.6,
+      "flesch_median": 46.45,
+      "share_plain_english": 0.25,
+      "what_happened_words_median": 16.0
+    },
+    "template_shown": {
+      "n": 16,
+      "flesch_mean": 67.8,
+      "flesch_median": 66.7,
+      "share_plain_english": 0.9375,
+      "what_happened_words_median": 30.5
+    }
+  },
+  "latency_s": {
+    "llm_call_median": 53.438,
+    "llm_call_p90": 71.227,
+    "per_alert_median": 56.213
+  },
+  "per_family": {
+    "Bot": {
+      "n": 4,
+      "llm_first_pass": 0,
+      "template": 4
+    },
+    "BruteForce": {
+      "n": 4,
+      "llm_first_pass": 2,
+      "template": 2,
+      "llm": 2
+    },
+    "DDoS": {
+      "n": 3,
+      "llm_first_pass": 0,
+      "template": 3
+    },
+    "DoS": {
+      "n": 3,
+      "llm_first_pass": 1,
+      "llm": 1,
+      "template": 2
+    },
+    "PortScan": {
+      "n": 3,
+      "llm_first_pass": 1,
+      "template": 2,
+      "llm": 1
+    },
+    "WebAttack": {
+      "n": 3,
+      "llm_first_pass": 0,
+      "template": 3
+    }
+  }
+}

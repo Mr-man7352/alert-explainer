@@ -8,11 +8,13 @@ English at two levels: a short **manager view** (what happened, how serious, wha
 before the LLM sees them, the API is authenticated and role-based, every action is audit-logged, and a
 prompt-injection suite runs in CI.
 
-> **Status (16 Nov 2026):** Days 1–7 done: repo, data pipeline, LightGBM baseline, PyTorch MLP with
-> tuning and a focal-loss ablation, cross-day robustness test, model comparison and model cards;
+> **Status (21 Nov 2026):** Days 1–9 code done: repo, data pipeline, LightGBM baseline, PyTorch MLP
+> with tuning and a focal-loss ablation, cross-day robustness test, model comparison and model cards;
 > synthetic asset inventory, deterministic severity, per-alert SHAP / Integrated Gradients
 > attributions and the `Alert` builder; a pinned MITRE ATT&CK knowledge base with a verified
-> family → technique mapping and an embedding fallback. The LLM, privacy and API layers follow
+> family → technique mapping and an embedding fallback; a local-LLM explainer (Ollama, JSON-schema
+> output, manager and analyst views) behind an output validator with a deterministic template
+> fallback, and faithfulness/readability metrics. The privacy and API layers follow
 > (see `docs/devlog.md`).
 
 ## Design principles
@@ -45,6 +47,11 @@ scripts/get_data.sh ~/Downloads/GeneratedLabelledFlows.zip
 make bench-mlp                  # which PyTorch device is faster here (CPU or Apple MPS)?
 make pipeline                   # ETL → splits → LightGBM → MLP → cross-day → comparison
 make alerts                     # Days 6–7: inventory, 100 alerts, ATT&CK KB, retrieval check
+
+# Days 8–9: local LLM (https://ollama.com), then
+ollama pull qwen2.5:7b-instruct # or a 3–4B model on a Mac with 8 GB RAM; set OLLAMA_MODEL in .env
+make explain                    # 20 alerts explained, validated, metrics written
+make explain-template           # the template-only baseline for comparison
 ```
 
 | Command | Output |
@@ -63,6 +70,10 @@ make alerts                     # Days 6–7: inventory, 100 alerts, ATT&CK KB, 
 | `uv run ae severity-table` | `docs/severity_rules.md`: the deterministic severity rule and every combination |
 | `uv run ae attack-kb` | Downloads Enterprise ATT&CK v20.1 (pinned, SHA-256 checked) → `data/attack/kb.json`; fails if a mapped technique is missing or revoked |
 | `uv run ae retrieval-check` | `reports/retrieval_check.md`: mapping table, embedding retrieval (MiniLM and TF-IDF), and the built alerts |
+| `uv run ae explain` | 20 alerts (`--n`) explained by the local model → `data/explanations/explanations_<model>.jsonl` (raw outputs, validator results, latencies), `reports/explanations_<model>.md` (both views, tokens only), `reports/explanation_metrics_<model>.{json,md}` |
+| `uv run ae explain --llm none` | Template explanations only (no LLM): the fallback baseline |
+| `uv run ae explain --llm replay` | Re-runs from the recorded responses in `data/explanations/responses_<model>.jsonl`, no model needed |
+| `uv run ae eval-explanations` | Re-validates the stored raw outputs with the current validator and rewrites the metrics |
 
 ## Troubleshooting
 
@@ -123,6 +134,27 @@ the loss ablation and the cross-day test are in `reports/model_comparison.md`. A
 `reports/alerts_summary_<model>.json`, and the ATT&CK check in `reports/retrieval_check.md`. Random splits flatter IDS
 models: trained on Mon–Wed only, a detector meets every Thu–Fri attack type for the first time.
 
+**Explanations** (Days 8–9; 20 LightGBM alerts, `qwen2.5:3b-instruct` via Ollama on a Mac GPU).
+Every explanation shown passes the validator by construction (the template is the fallback), so the
+honest numbers are the LLM's first-attempt pass rate, what its raw outputs get wrong, and the
+fallback rate.
+
+| Metric | Prompt v1, validator v1 | Prompt v1, + direction check | Prompt v2 | Template only |
+|---|---|---|---|---|
+| Validator pass rate, first attempt | 95% | **20%** | – | n/a |
+| Template fallback rate | 5% | 80% | – | 100% |
+| Indicator precision of raw outputs (IPs, tokens, ports, technique IDs) | 92% of 26 | 92% of 26 | – | n/a |
+| Evidence "high/low" claims that agree with the data | 69% of 77 | 69% of 77 | – | 100% |
+| Correct ATT&CK technique (17 true attacks) | 100% | 100% | – | 100% |
+| Manager view Flesch Reading Ease, median (≥ 60 = plain English) | 43 | 63.5* | – | 70.3 |
+| LLM call latency, median / p90 | 53 / 71 s | same outputs | – | n/a |
+
+\* mostly template text, because 16 of 20 answers now fall back. The middle column re-validates the
+*same* stored v1 outputs with the stricter validator (`ae eval-explanations --tag v1`), no new model
+calls. The direction check found that the 3B model called a value "high" when it was below most
+normal traffic (or the reverse) in 31% of its claims, which the first validator could not see.
+Prompt v2 gives the model each comparison in words; its column is filled after the next run.
+
 ## Layout
 
 ```
@@ -131,10 +163,13 @@ src/alert_explainer/
   detect/   data.py  lgbm.py  torch_mlp.py  train_mlp.py  cross_day.py  compare.py  evaluate.py
             severity.py  attribution.py  detectors.py  alerts.py
   explain/  schemas.py  attack_kb.py  retrieve.py  retrieval_check.py
-            (prompts, LLM, validator, fallback: Days 8–9)
-  privacy/  api/  ui/                       (Days 10–13)
+            payload.py  prompts.py  llm.py  explainer.py  validator.py  fallback.py
+            readability.py  evaluate.py  run.py
+  privacy/  pseudonymise.py                 (structured fields; Presidio + vault on Day 10)
+  api/  ui/                                 (Days 11–13)
 tests/unit/                                  ETL, labels, splits, LightGBM, MLP, cross-day, comparison,
-                                             severity, inventory, attribution, alerts, ATT&CK KB, retrieval
+                                             severity, inventory, attribution, alerts, ATT&CK KB, retrieval,
+                                             payload/prompt, validator, fallback, explainer, readability
 docs/       devlog.md  data_card.md  severity_rules.md
 ```
 

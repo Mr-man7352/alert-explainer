@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from alert_explainer.config import get_settings
+from alert_explainer.config import Settings, get_settings
 
 
 def _cmd_etl(raw: Path, processed: Path, reports: Path, docs: Path | None) -> None:
@@ -87,6 +87,72 @@ def _cmd_retrieval_check(
     print(f"Wrote {reports / 'retrieval_check.md'}")
 
 
+def _cmd_explain(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.explain.attack_kb import load_kb
+    from alert_explainer.explain.llm import (
+        LLMClient,
+        LLMError,
+        OllamaClient,
+        RecordingClient,
+        ReplayClient,
+    )
+    from alert_explainer.explain.retrieve import Retriever, TechniqueIndex, make_embedder
+    from alert_explainer.explain.run import run_explain
+
+    data_dir: Path = args.data_dir or s.data_dir
+    reports: Path = args.reports_dir or s.reports_dir
+    name = f"{args.model}{f'_{args.tag}' if args.tag else ''}"
+    out_dir = data_dir / "explanations"
+    responses = args.responses or out_dir / f"responses_{name}.jsonl"
+    kb = load_kb(s.attack_dir)
+    llm: LLMClient | None = None
+    try:
+        if args.llm == "ollama":
+            client = OllamaClient(
+                s.ollama_host, args.ollama_model or s.ollama_model, s.llm_temperature, s.seed
+            )
+            info = client.check()
+            print(f"Ollama {s.ollama_host}: {info.model} (digest {str(info.digest)[:12]})")
+            llm = RecordingClient(client, responses)
+        elif args.llm == "replay":
+            llm = ReplayClient(responses, args.ollama_model)
+            print(f"Replaying recorded responses from {responses} ({llm.info().model})")
+    except LLMError as e:
+        raise SystemExit(f"LLM not available: {e}") from e
+    index = None
+    if args.embedder != "none":
+        index = TechniqueIndex(
+            kb, make_embedder(args.embedder, kb, s.embedding_model), s.attack_dir
+        )
+    result = run_explain(
+        data_dir / "alerts" / f"alerts_{args.model}.json",
+        kb,
+        llm,
+        out_dir,
+        reports,
+        args.model,
+        n=args.n,
+        retriever=Retriever(kb, index),
+        max_attempts=args.max_attempts,
+        tag=args.tag,
+    )
+    _print_metrics(result["metrics"])
+    print(f"Wrote {result['records_path']}, {reports / f'explanations_{name}.md'}")
+
+
+def _print_metrics(m: dict) -> None:
+    v, t, r = m["validator"], m["technique"], m["readability"]["all_shown"]
+    print(
+        f"  shown: {m['shown']}; first-attempt pass {v['first_attempt_pass_rate']}, "
+        f"within budget {v['pass_rate_within_budget']}; failures {v['first_attempt_failures']}"
+    )
+    print(
+        f"  indicator precision {m['faithfulness']['indicator_precision']}; correct technique "
+        f"{t['correct_rate_shown']} (ceiling {t['ceiling']}); manager Flesch median "
+        f"{r['flesch_median']}; LLM call median {m['latency_s']['llm_call_median']} s"
+    )
+
+
 def main(argv: list[str] | None = None) -> None:
     s = get_settings()
     parser = argparse.ArgumentParser(prog="ae", description="Alert Explainer pipeline")
@@ -160,6 +226,38 @@ def main(argv: list[str] | None = None) -> None:
     )
     p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm", help="whose alerts to use")
     p.add_argument("--embedders", default="minilm,tfidf", help="comma-separated: minilm, tfidf")
+
+    p = sub.add_parser(
+        "explain", help="Day 8: explain N alerts with the local LLM → data/explanations/, reports/"
+    )
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm", help="whose alerts")
+    p.add_argument("--n", type=int, default=20, help="alerts to explain (stratified by family)")
+    p.add_argument(
+        "--llm",
+        choices=["ollama", "replay", "none"],
+        default="ollama",
+        help="ollama = live local model (responses recorded); replay = recorded responses; "
+        "none = template only",
+    )
+    p.add_argument("--ollama-model", default=None, help="default: OLLAMA_MODEL from .env")
+    p.add_argument("--responses", type=Path, default=None, help="recorded-responses JSONL")
+    p.add_argument(
+        "--embedder",
+        choices=["minilm", "tfidf", "none"],
+        default="minilm",
+        help="for the ATT&CK fallback on ambiguous alerts (tfidf needs no download)",
+    )
+    p.add_argument("--max-attempts", type=int, default=2, help="LLM attempts before the template")
+    p.add_argument("--tag", default="", help="suffix for output files, e.g. a model name")
+    p.add_argument("--data-dir", type=Path, default=None, help=argparse.SUPPRESS)
+    p.add_argument("--reports-dir", type=Path, default=None, help=argparse.SUPPRESS)
+
+    p = sub.add_parser(
+        "eval-explanations",
+        help="Day 9: re-validate stored outputs → reports/explanation_metrics_<model>.{json,md}",
+    )
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm")
+    p.add_argument("--tag", default="")
 
     p = sub.add_parser("make-synthetic", help="Write small fake CSVs in TrafficLabelling layout")
     p.add_argument("--out", type=Path, default=s.data_dir / "demo" / "raw")
@@ -258,6 +356,18 @@ def main(argv: list[str] | None = None) -> None:
         )
     elif args.command == "retrieval-check":
         _cmd_retrieval_check(s.attack_dir, s.data_dir, s.reports_dir, args.model, args.embedders)
+    elif args.command == "explain":
+        _cmd_explain(args, s)
+    elif args.command == "eval-explanations":
+        from alert_explainer.explain.evaluate import run_eval
+
+        name = f"{args.model}{f'_{args.tag}' if args.tag else ''}"
+        path = s.explanations_dir / f"explanations_{name}.jsonl"
+        if not path.exists():
+            raise SystemExit(f"{path} not found; run `ae explain --model {args.model}` first")
+        m = run_eval(path, s.data_dir / "alerts" / f"alerts_{args.model}.json", s.reports_dir, name)
+        _print_metrics(m)
+        print(f"Wrote {s.reports_dir / f'explanation_metrics_{name}.md'}")
     elif args.command == "make-synthetic":
         from alert_explainer.data.synthetic import make_synthetic
 
@@ -293,6 +403,13 @@ def main(argv: list[str] | None = None) -> None:
             )  # fmt: skip
         if (s.attack_dir / "kb.json").exists():  # the KB needs one download (`ae attack-kb`)
             _cmd_retrieval_check(s.attack_dir, out, out / "reports", "lgbm", "tfidf")
+            _cmd_explain(
+                parser.parse_args(
+                    ["explain", "--llm", "none", "--embedder", "tfidf", "--n", "12",
+                     "--data-dir", str(out), "--reports-dir", str(out / "reports")]
+                ),
+                s,
+            )  # fmt: skip
         print(f"Demo outputs in {out}/ (synthetic data: the metrics mean nothing)")
 
 

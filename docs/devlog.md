@@ -249,4 +249,132 @@ The blueprint planned Day 6 for 17 Nov and Day 7 for 18 Nov; both were built on 
   failures.
 
 ### Open
-- Day 8: Ollama, prompts, JSON-schema output, manager and analyst views for 20 alerts.
+- ~~Day 8: Ollama, prompts, JSON-schema output, manager and analyst views for 20 alerts.~~ Done (below).
+
+## Days 8–9 (built Sat 21 Nov 2026)
+
+Day 8: local LLM, prompt, JSON-schema output, manager and analyst views. Day 9: output validator,
+template fallback, faithfulness and readability metrics. This is the blueprint's cut line: detection,
+explanations and their evaluation now work end to end.
+
+### Built
+- `privacy/pseudonymise.py`: `TokenMap`, stable value → token per run (`IP_02`, `HOST_03`,
+  `USER_11`), numbered by first appearance. Structured fields only; Day 10 adds Presidio for free
+  text and the encrypted vault.
+- `explain/payload.py`: `llm_payload` keeps only `LLM_FIELDS`, in a fixed reading order,
+  pseudonymised, with values rounded to 4 significant figures. `sanitise_untrusted` (NFKC,
+  zero-width and control characters removed, `<`/`>` replaced, 300-character limit) is applied to all
+  free text inside the data blocks, the ATT&CK reference text included.
+- `explain/prompts.py`: system prompt (rules, field guide with units, output summary), user
+  message with `<ALERT_DATA>` and `<REFERENCE_DATA>` blocks, retry feedback template,
+  `output_schema()` (Pydantic → one self-contained JSON schema), `prompt_hash()`.
+- `explain/llm.py`: `OllamaClient` (`/api/chat` with `format` = the schema, temperature 0.1, seed
+  42, `num_ctx` 8192; `check()` fails early if the server is down or the model is not pulled, and
+  records the model digest), `RecordingClient`, `ReplayClient`.
+- `explain/explainer.py`: retrieval → payload → prompt → LLM → validator → one retry with the
+  failure list → template. `ExplanationRecord` keeps every attempt's raw text, latency and
+  validator result, the exact payload, the model name and digest, and the prompt version and hash.
+- `explain/validator.py`: the eight checks of blueprint §7.4 (schema, technique, severity, label,
+  indicators, evidence, injection, length). All checks run, so every reason is counted.
+- `explain/fallback.py`: a deterministic explanation from the payload and the ATT&CK names.
+- `explain/readability.py`, `explain/evaluate.py`, `explain/run.py`; `ae explain`,
+  `ae eval-explanations`; `make explain`, `make explain-template`, `make eval-explanations`; the demo
+  now ends with template explanations of its synthetic alerts.
+- Tests (no model, no download): every validator check has a targeted failing case (35 cases,
+  including full-width and zero-width tricks) plus cases for wording that must be allowed; the template
+  passes the validator for every family × confidence × side × severity × port; retry and fallback
+  paths; no real identifier, ground truth or row id in anything sent to the LLM; a data block
+  cannot be closed from inside; record/replay; the Ollama client against a faked HTTP server; a
+  batch run with a fake model that invents an IP on every 2nd alert, checked metric by metric.
+
+### Decisions
+- **Both views in one call.** One JSON object with `manager` and `analyst`: half the latency of two
+  calls, and the two views cannot disagree about the facts.
+- **Grammar-constrained output, but the validator still parses.** Ollama's `format` makes invalid JSON
+  rare, not impossible (truncation, a model or server without schema support), and a schema cannot
+  express "this IP must appear in the input". String-length limits are kept out of the grammar
+  (they slow llama.cpp's grammar sampling) and enforced on parsing instead.
+- **Word limits are validator checks, not schema limits**, so a too-long manager view is a counted
+  failure with a reason, not an opaque parse error.
+- **One retry, with feedback.** With a fixed seed and temperature 0.1, repeating the same prompt
+  mostly repeats the same answer, so the retry adds the model's answer and the list of failed checks.
+  The failure details are written by the validator (IDs, counts, pattern names), never copied from
+  the model's text, so the feedback cannot carry injected text back into the prompt. A connection
+  error is not retried.
+- **Pseudonymise now, not on Day 10.** The validator's "every token must exist in the input" check
+  only means something if the model sees tokens. Structured fields are tokenised now; free text
+  (`context_text`, empty for every CIC-IDS2017 alert so far) waits for Presidio, and a test documents
+  that gap.
+- **Severity contradiction is matched only as "<level> severity/priority" or "severity is <level>".**
+  Plain "high" appears in normal wording ("a high request rate"), and "high risk" for a Medium alert
+  is a judgement, not an override; flagging those would make the validator reject good answers.
+- **`false_positive_considerations` is exempt from the label check.** It exists to say how the
+  alert could be benign. Everywhere else "this is benign / not an attack / no action needed" counts
+  as overriding the detector.
+- **Ports are only checked where written as ports** ("port 443", "443/tcp", "IP_02:443"). Checking every
+  number would flag feature values.
+- **Metrics re-validate the stored raw outputs.** `ae eval-explanations` runs the *current* validator
+  over recorded outputs, so a validator change can be measured without calling the model again.
+  Indicator precision is measured on raw outputs, before validation, because after validation it is
+  100% by construction.
+- **Flesch Reading Ease implemented in-house.** textstat ≥ 0.7.5 counts syllables with NLTK's CMU
+  dictionary, which it downloads at first use: that fails offline and in CI and adds a runtime
+  download. The formula is three lines; syllables use the standard vowel-group heuristic. Scores
+  can differ from textstat's by a few points, which the report will say.
+- **`urllib`, not the `ollama` package**, for the same reason as the ATT&CK parser: two endpoints do
+  not justify another dependency tree. No new dependencies were added on Days 8–9.
+- **Alert selection for the 20:** round-robin over families, and within a family ambiguous alerts
+  first, so the embedding-candidate path is exercised. The selection is deterministic.
+
+### Template baseline (no LLM, real LightGBM alerts, checked in the dev VM)
+- 20 alerts, all shown explanations pass the validator; correct technique for all 17 true attacks
+  (ceiling 100%; 3 of the 20 are BENIGN false positives); manager view Flesch median 70.3, 95% ≥ 60.
+
+### First live run (Sun 22 Nov, prompt `day8-v1`, `qwen2.5:3b-instruct`, Mac GPU)
+- **19 of 20 passed the validator on the first attempt**; 1 fell back to the template. Correct
+  technique for all 17 true attacks. Indicator precision 92% (24 of 26 mentioned indicators existed).
+- **The one failure is a good example of why the validator exists:** for an FTP brute-force alert
+  (port 21) the model wrote that "SSH typically uses port 22" and called it an SSH attack. The
+  indicators check caught the invented port; the retry made the same mistake and dropped to one
+  evidence entry, so the template was shown.
+- **Latency: 53 s median per call (p90 71 s)** at 100% GPU (`ollama ps`). Answers are ~250 words,
+  so about 5 tokens/s, partly from grammar-constrained decoding.
+- **Manager views are not plain English yet: Flesch median 43, only 35% ≥ 60.** They are vague too:
+  "review the connection and apply the recommended security measures", "Brute Force" as a term, the
+  affected host token not named.
+- **Reading the outputs found an error class the validator missed: wrong direction.** The model
+  said "relatively high" for a value lower than 67% of normal flows, and its summary called Flow IAT
+  Max "low" while its evidence called it "unusually high". Every value and indicator was copied
+  correctly, so all eight checks passed.
+
+### Validator v2: a direction check (Day 9, after the first run)
+- New check `direction`: an evidence entry that calls its value high (large, long, many…) must have
+  a benign percentile above 40, and one that calls it low (small, short, few…) below 60. Phrases
+  about normal traffic are inverted ("normal values are usually much lower" claims *high*). Entries
+  with no claim, or both directions, are not checked; nor are port/protocol features.
+- **Re-validating the same stored v1 outputs** (`ae eval-explanations --tag v1`, no new model
+  calls): first-attempt pass rate **95% → 20%**; 16 of 20 answers contain at least one contradicted
+  claim; **69% of 77 checkable claims agree with the data**. The 95% was measuring copying, not
+  understanding.
+- Known limit: the check reads one evidence entry at a time, so a sentence about *another* feature
+  ("typical value, but in context of high total lengths") is read as a claim about this one. Rare in
+  the v1 outputs, and it errs towards rejection, i.e. towards the safe template.
+
+### Prompt v2 (`day9-v2`)
+- The payload gives each feature a worded `compared_with_normal` ("lower than 66.9% of normal
+  flows"), the port's `dst_service` (FTP) and a plain `family_description`, so a 3B model no longer
+  has to turn a percentile into a direction or remember port numbers. Both new fields are derived
+  and non-identifying (`DERIVED_FIELDS`).
+- The manager view has its own section: short sentences, everyday words with a substitution list
+  ("break in" not "compromise"), name the affected computer's token, no family names, IDs, feature
+  names or port numbers, and a concrete action. One example manager view is included; if a model
+  copies its token (`HOST_05`) into an unrelated alert, the indicators check rejects it.
+- Exactly 3 evidence entries instead of 2–5: shorter answers (faster) and fewer claims to get wrong.
+- v1 outputs are kept as `*_lgbm_v1.*` so the two prompts can be compared on the same 20 alerts.
+
+### Open
+- Run prompt v2 (`make explain`) and fill its README column; compare first-attempt pass rate,
+  direction accuracy, Flesch and latency with v1.
+- If latency matters for the demo: try `qwen2.5:7b-instruct` only for the ablation (Day 14); keep 3B
+  as the default on this Mac.
+- Day 10: Presidio for `context_text` and the Fernet vault; then the leak test covers free text too.

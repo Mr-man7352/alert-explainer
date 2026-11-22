@@ -1,5 +1,6 @@
-# CI for Days 1–7. Day 12 adds Bandit, pip-audit and the prompt-injection suite.
-# Tests use synthetic data, a hand-built STIX bundle and a TF-IDF embedder: no downloads.
+# CI for Days 1–9. Day 12 adds Bandit, pip-audit and the prompt-injection suite.
+# Tests use synthetic data, a hand-built STIX bundle, a TF-IDF embedder and fake LLM clients:
+# no downloads and no model.
 name: ci
 on:
   push:

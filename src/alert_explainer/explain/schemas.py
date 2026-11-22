@@ -13,7 +13,7 @@ replacing them with tokens, and only the fields listed in ``LLM_FIELDS`` are eve
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -126,3 +126,43 @@ LLM_FIELDS: frozenset[str] = frozenset(
         "context_text",
     }
 )
+
+
+# --------------------------------------------------------------------------- explanations (Day 8)
+#
+# What the LLM must return (blueprint §7.3). Word limits for the manager view are checked by the
+# validator (Day 9), not the schema, so a too-long answer is a *measured* failure rather than a
+# parse error. The character caps below are only a safety net against floods.
+
+MANAGER_HEADLINE_WORDS = 15
+MANAGER_FIELD_WORDS = 60
+
+
+class ManagerView(_Frozen):
+    headline: str = Field(min_length=1, max_length=200)
+    what_happened: str = Field(min_length=1, max_length=800)
+    business_impact: str = Field(min_length=1, max_length=800)
+    recommended_action: str = Field(min_length=1, max_length=800)
+    severity_echo: Severity
+
+
+class Evidence(_Frozen):
+    feature: str = Field(min_length=1, max_length=80)
+    value: float
+    why_it_matters: str = Field(min_length=1, max_length=500)
+
+
+class AnalystView(_Frozen):
+    summary: str = Field(min_length=1, max_length=1500)
+    evidence: list[Evidence] = Field(min_length=1, max_length=5)
+    technique_id: str = Field(max_length=12)
+    technique_name: str = Field(max_length=120)
+    investigation_steps: list[Annotated[str, Field(min_length=1, max_length=300)]] = Field(
+        min_length=3, max_length=5
+    )
+    false_positive_considerations: str = Field(min_length=1, max_length=1000)
+
+
+class Explanation(_Frozen):
+    manager: ManagerView
+    analyst: AnalystView

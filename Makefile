@@ -1,4 +1,4 @@
-.PHONY: setup lint format test db-up db-down etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts
+.PHONY: setup lint format test db-up db-down etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations
 
 setup:            ## install deps and git hooks
 	uv sync
@@ -68,3 +68,12 @@ retrieval-check:  ## Day 7: reports/retrieval_check.md (downloads MiniLM once fr
 	uv run ae retrieval-check
 
 alerts: inventory build-alerts severity-table attack-kb retrieval-check
+
+explain:          ## Day 8: 20 alerts explained by the local Ollama model (needs `ollama serve`)
+	uv run ae explain --model lgbm --n 20
+
+explain-template: ## Day 9: same alerts, template only (no LLM) - the fallback baseline
+	uv run ae explain --model lgbm --n 20 --llm none --tag template
+
+eval-explanations: ## Day 9: re-validate stored outputs -> reports/explanation_metrics_lgbm.*
+	uv run ae eval-explanations --model lgbm

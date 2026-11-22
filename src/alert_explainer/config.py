@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +22,16 @@ class Settings(BaseSettings):
     device: str = "auto"
     # Day 7: sentence-transformers model for the ATT&CK embedding fallback (runs locally on CPU)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    # Day 8: local LLM. Read from OLLAMA_HOST / OLLAMA_MODEL (as in .env.example) or AE_OLLAMA_*.
+    ollama_host: str = Field(
+        default="http://localhost:11434",
+        validation_alias=AliasChoices("AE_OLLAMA_HOST", "OLLAMA_HOST"),
+    )
+    ollama_model: str = Field(
+        default="qwen2.5:7b-instruct",
+        validation_alias=AliasChoices("AE_OLLAMA_MODEL", "OLLAMA_MODEL"),
+    )
+    llm_temperature: float = 0.1
 
     @property
     def raw_dir(self) -> Path:
@@ -33,6 +44,10 @@ class Settings(BaseSettings):
     @property
     def attack_dir(self) -> Path:
         return self.data_dir / "attack"
+
+    @property
+    def explanations_dir(self) -> Path:
+        return self.data_dir / "explanations"
 
 
 def get_settings() -> Settings:
