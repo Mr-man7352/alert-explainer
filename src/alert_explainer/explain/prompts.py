@@ -36,6 +36,18 @@ REFERENCE_DESCRIPTION_CHARS = 900
 MITIGATION_CHARS = 300
 N_EVIDENCE = 3
 
+# The style example in the manager section. Kept as data so the evaluation can measure how often
+# the model copies its sentences instead of writing about the alert in front of it.
+MANAGER_EXAMPLE: dict[str, str] = {
+    "headline": "Someone tried to guess passwords on HOST_05",
+    "what_happened": "A computer outside our network tried many passwords on HOST_05. It was trying "
+    "to log in to the file-sharing service. Our system is very sure this was an attack.",
+    "business_impact": "If a password was guessed, an outsider could read or change our files.",
+    "recommended_action": "Ask the security team to block the sender. They should also check if "
+    "any login worked.",
+}
+_example = ". ".join(f'{k} "{v}"' for k, v in MANAGER_EXAMPLE.items())
+
 SYSTEM_PROMPT = f"""You explain network security alerts to two audiences: a manager with no security background, and a security analyst.
 
 RULES
@@ -53,7 +65,7 @@ MANAGER VIEW (for someone who has never worked in IT)
 - Prefer simple words: "break in" not "compromise", "without permission" not "unauthorized", "harmful" not "malicious", "computer" not "host" or "endpoint", "may" not "potentially".
 - headline: at most {MANAGER_HEADLINE_WORDS} words. what_happened, business_impact and recommended_action: at most {MANAGER_FIELD_WORDS} words each, two or three sentences.
 - recommended_action: one or two concrete steps that fit this kind of attack, such as blocking the sender or checking whether any login worked. Not "apply security measures".
-- Example of the style (a different alert): headline "Someone tried to guess passwords on HOST_05". what_happened "A computer outside our network tried many passwords on HOST_05. It was trying to log in to the file-sharing service. Our system is very sure this was an attack." business_impact "If a password was guessed, an outsider could read or change our files." recommended_action "Ask the security team to block the sender. They should also check if any login worked."
+- Example of the style (a different alert): {_example}
 
 ANALYST VIEW
 - evidence: exactly {N_EVIDENCE} entries, the {N_EVIDENCE} highest-ranked top_features (all of them if fewer). Copy each feature name and value exactly. In why_it_matters, state the comparison exactly as compared_with_normal says (never call a value high if it says lower, or low if it says higher), then why that matters for this attack.

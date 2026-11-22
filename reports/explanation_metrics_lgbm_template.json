@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-22T17:59:17+00:00",
+  "generated_at": "2026-11-22T18:30:54+00:00",
   "n_alerts": 20,
   "llm": null,
   "prompt_version": "day8-v1",
@@ -34,6 +34,7 @@
   "readability": {
     "all_shown": {
       "n": 20,
+      "copies_example_sentence": 0.0,
       "flesch_mean": 69.3,
       "flesch_median": 70.3,
       "share_plain_english": 0.95,
@@ -41,6 +42,7 @@
     },
     "template_shown": {
       "n": 20,
+      "copies_example_sentence": 0.0,
       "flesch_mean": 69.3,
       "flesch_median": 70.3,
       "share_plain_english": 0.95,

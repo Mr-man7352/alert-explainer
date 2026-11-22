@@ -137,23 +137,34 @@ models: trained on Mon–Wed only, a detector meets every Thu–Fri attack type 
 **Explanations** (Days 8–9; 20 LightGBM alerts, `qwen2.5:3b-instruct` via Ollama on a Mac GPU).
 Every explanation shown passes the validator by construction (the template is the fallback), so the
 honest numbers are the LLM's first-attempt pass rate, what its raw outputs get wrong, and the
-fallback rate.
+fallback rate. All columns use the final validator (10 checks), re-run over the stored outputs with
+`ae eval-explanations`.
 
-| Metric | Prompt v1, validator v1 | Prompt v1, + direction check | Prompt v2 | Template only |
-|---|---|---|---|---|
-| Validator pass rate, first attempt | 95% | **20%** | – | n/a |
-| Template fallback rate | 5% | 80% | – | 100% |
-| Indicator precision of raw outputs (IPs, tokens, ports, technique IDs) | 92% of 26 | 92% of 26 | – | n/a |
-| Evidence "high/low" claims that agree with the data | 69% of 77 | 69% of 77 | – | 100% |
-| Correct ATT&CK technique (17 true attacks) | 100% | 100% | – | 100% |
-| Manager view Flesch Reading Ease, median (≥ 60 = plain English) | 43 | 63.5* | – | 70.3 |
-| LLM call latency, median / p90 | 53 / 71 s | same outputs | – | n/a |
+| Metric | Prompt v1 | Prompt v2 | Template only |
+|---|---|---|---|
+| Validator pass rate, first attempt / within 1 retry | 20% / 20% | **95% / 95%** | n/a |
+| Template fallback rate | 80% | **5%** | 100% |
+| Evidence "high/low" claims that agree with the data | 69% of 77 | **100% of 51** | 100% |
+| Indicator precision of raw outputs (IPs, tokens, ports, technique IDs) | 92% of 26 | 97% of 34 | n/a |
+| Correct ATT&CK technique (17 true attacks) | 100% | 100% | 100% |
+| Manager view Flesch Reading Ease, median (≥ 60 = plain English) | 63.5* | **79.2** | 70.3 |
+| Manager views reusing a sentence of the prompt's style example | 0% | 60% | 0% |
+| LLM call latency, median / p90 | 53 / 71 s | 50 / 61 s | n/a |
 
-\* mostly template text, because 16 of 20 answers now fall back. The middle column re-validates the
-*same* stored v1 outputs with the stricter validator (`ae eval-explanations --tag v1`), no new model
-calls. The direction check found that the 3B model called a value "high" when it was below most
-normal traffic (or the reverse) in 31% of its claims, which the first validator could not see.
-Prompt v2 gives the model each comparison in words; its column is filled after the next run.
+\* v1's shown views are mostly template text (16 of 20 fall back); its own LLM views scored a median
+of 43. Measured with the first validator (8 checks), v1 passed 95% on the first attempt: every
+value was copied correctly, but 31% of its "high/low" claims contradicted the data, which only the
+later direction check sees.
+
+What v2 fixed and what it did not:
+- Giving the model each comparison in words ("lower than 66.9% of normal flows") and the port's
+  service removed the direction errors and the invented "SSH on port 22".
+- Readability passed the target, but **60% of the manager views reuse a sentence of the style
+  example** (the brute-force alerts copy its impact and action word for word), so part of the
+  Flesch gain is the example's. The evidence text also mostly restates the comparison instead of
+  explaining it.
+- One port-scan explanation swapped the roles: it called our server the scanner and advised
+  blocking it. The role check rejects that; the template is shown instead.
 
 ## Layout
 

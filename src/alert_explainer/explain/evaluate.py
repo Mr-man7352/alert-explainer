@@ -23,6 +23,7 @@ Reported:
 from __future__ import annotations
 
 import json
+import re
 import statistics
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
@@ -33,6 +34,7 @@ from typing import Any
 from alert_explainer.explain.attack_kb import LABEL_EXPECTED_TECHNIQUES
 from alert_explainer.explain.explainer import ExplanationRecord
 from alert_explainer.explain.fallback import template_explanation
+from alert_explainer.explain.prompts import MANAGER_EXAMPLE
 from alert_explainer.explain.readability import flesch_reading_ease, words
 from alert_explainer.explain.retrieve import TechniqueRef
 from alert_explainer.explain.schemas import Alert, Explanation
@@ -75,7 +77,21 @@ def _p90(xs: Sequence[float]) -> float | None:
     return round(s[min(len(s) - 1, int(0.9 * len(s)))], 3)
 
 
-def _readability(exps: Iterable[Explanation]) -> dict[str, Any]:
+_SENT = re.compile(r"(?<=[.!?])\s+")
+EXAMPLE_SENTENCES = frozenset(
+    s.strip().casefold() for v in MANAGER_EXAMPLE.values() for s in _SENT.split(v) if s.strip()
+)
+
+
+def copies_example(e: Explanation) -> bool:
+    """True if any manager-view sentence is a verbatim sentence of the prompt's style example."""
+    m = e.manager
+    texts = [m.headline, m.what_happened, m.business_impact, m.recommended_action]
+    return any(s.strip().casefold() in EXAMPLE_SENTENCES for t in texts for s in _SENT.split(t))
+
+
+def _readability(items: Iterable[Explanation]) -> dict[str, Any]:
+    exps = list(items)
     scores, wh = [], []
     for e in exps:
         s = flesch_reading_ease(manager_text(e))
@@ -84,6 +100,7 @@ def _readability(exps: Iterable[Explanation]) -> dict[str, Any]:
         wh.append(len(words(e.manager.what_happened)))
     return {
         "n": len(scores),
+        "copies_example_sentence": _rate(sum(copies_example(e) for e in exps), len(exps)),
         "flesch_mean": round(statistics.fmean(scores), 1) if scores else None,
         "flesch_median": _median(scores),
         "share_plain_english": _rate(sum(s >= PLAIN_ENGLISH for s in scores), len(scores)),
@@ -254,6 +271,8 @@ def metrics_markdown(m: dict[str, Any], model: str) -> str:
         f"| Correct technique, LLM first attempt | {_fmt(t['correct_rate_llm_first_attempt'])} |",
         f"| Manager view Flesch Reading Ease, median | {_fmt(m['readability']['all_shown']['flesch_median'])} |",
         f"| Manager views ≥ 60 (plain English) | {_fmt(m['readability']['all_shown']['share_plain_english'])} |",
+        f"| Manager views reusing a sentence of the prompt's style example | "
+        f"{_fmt(m['readability']['all_shown'].get('copies_example_sentence'))} |",
         f"| LLM call latency, median / p90 (s) | {_fmt(lat['llm_call_median'])} / {_fmt(lat['llm_call_p90'])} |",
         f"| Shown explanations passing the validator | {_fmt(v['shown_pass_rate'])} |",
         "",

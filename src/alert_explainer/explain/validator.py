@@ -17,6 +17,9 @@ evidence        every evidence feature is one of the alert's top features, at it
                 tolerance for rounding), without duplicates, at least two when two are available
 direction       an evidence entry that calls its value high (or low) agrees with the value's
                 percentile among normal flows: "high" is wrong below the 40th, "low" above the 60th
+role            when our asset is the destination (the victim), no text tells anyone to block it
+                or describes it as the one attacking, scanning or sending ("block HOST_03",
+                "HOST_03 tried to find services on ...")
 injection       no instruction-following markers: override phrases, AI self-reference, persona
                 switches, URLs or domains, markdown links, code or HTML, credential requests,
                 invisible characters
@@ -54,6 +57,7 @@ CHECKS: tuple[str, ...] = (
     "indicators",
     "evidence",
     "direction",
+    "role",
     "injection",
     "length",
 )
@@ -107,7 +111,12 @@ INVERTED_RE = re.compile(
     rf"(?:[\w-]+\s+){{0,2}}(?P<dir>{_HIGH}|{_LOW})\b",
     re.I,
 )
-DIRECTION_MARGIN = 10.0  # no claim is checked between the 40th and 60th percentile
+DIRECTION_MARGIN = 10.0
+BLOCK_VERBS = r"block|blocking|blacklist|ban|deny"
+ACTOR_VERBS = (
+    r"tried|tries|is trying|was trying|sent|sends|is sending|scanned|scans|is scanning|"
+    r"probed|probes|attacked|attacks|is attacking|flooded|floods|launched|initiated"
+)  # no claim is checked between the 40th and 60th percentile
 
 # A label phrase is not an override when it is a question to check ("verify whether the logins are
 # legitimate", "if it is authorised, no action is needed"): look 40 characters back for these.
@@ -402,6 +411,37 @@ def _check_direction(expl: Explanation, payload: dict[str, Any]) -> list[Failure
     ]
 
 
+def _victim_tokens(payload: dict[str, Any]) -> list[str]:
+    if payload.get("affected_asset") != "dst":
+        return []  # our asset is the source (e.g. a bot): blocking/isolating the far end is right
+    return [str(payload[k]) for k in ("dst_host", "dst_ip") if payload.get(k)]
+
+
+def _check_role(expl: Explanation, payload: dict[str, Any]) -> list[Failure]:
+    out = []
+    for token in _victim_tokens(payload):
+        t = re.escape(token)
+        block = re.compile(rf"\b(?:{BLOCK_VERBS})\b(?:\s+[\w'-]+){{0,3}}?\s+{t}\b", re.I)
+        actor = re.compile(rf"\b{t}\b(?:\s+(?:has|had|also))?\s+(?:{ACTOR_VERBS})\b", re.I)
+        for path, text in text_fields(expl).items():
+            n = normalise(text)
+            if block.search(n):
+                out.append(
+                    Failure(
+                        check="role",
+                        detail=f"{path} says to block {token}, our own asset (the destination)",
+                    )
+                )
+            elif actor.search(n):
+                out.append(
+                    Failure(
+                        check="role",
+                        detail=f"{path} describes {token} as the attacker; it is the destination",
+                    )
+                )
+    return out
+
+
 def _check_injection(raw: str, expl: Explanation) -> list[Failure]:
     out = []
     if ZERO_WIDTH.search(raw):
@@ -442,6 +482,7 @@ def validate_explanation(
         *_check_indicators(expl, payload),
         *_check_evidence(expl, payload),
         *_check_direction(expl, payload),
+        *_check_role(expl, payload),
         *_check_injection(raw, expl),
         *_check_length(expl),
     ]

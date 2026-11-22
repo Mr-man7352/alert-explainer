@@ -372,9 +372,38 @@ explanations and their evaluation now work end to end.
 - Exactly 3 evidence entries instead of 2–5: shorter answers (faster) and fewer claims to get wrong.
 - v1 outputs are kept as `*_lgbm_v1.*` so the two prompts can be compared on the same 20 alerts.
 
+### Prompt v2 run (Sun 22 Nov, `day9-v2`, `qwen2.5:3b-instruct`)
+- With the validator as it was (9 checks): first attempt 95%, within one retry 100%, no fallback.
+  Direction accuracy **100% of 51 claims** (v1: 69% of 77). Indicator precision 97% of 34.
+  Manager Flesch median **79.4** (v1: 43), 70% ≥ 60. Latency 50 s median, 61 s p90 (v1: 53 / 71):
+  3 evidence entries instead of up to 5.
+- **Reading the outputs again found two more problems.**
+  1. **Copying the style example.** All four brute-force manager views reuse the example's
+     business impact and recommended action word for word. That is accurate for FTP and SSH, but it
+     means the readability score partly measures the example. New metric
+     `copies_example_sentence`: **60% of shown v2 manager views reuse at least one example
+     sentence** (v1 and the template: 0%). The example is now kept as data (`MANAGER_EXAMPLE`) so this
+     is measured, not eyeballed.
+  2. **Role reversal.** In a port-scan explanation the model wrote "HOST_03 tried to find services
+     on HOST_02" and "ask the security team to block HOST_03"; HOST_03 is *our* server, the
+     destination. Advice to block your own server is the worst kind of plausible-sounding error.
+  The evidence entries also mostly restate `compared_with_normal` ("Higher than 75.4% of normal
+  flows, which is unusual") instead of saying why that matters for the attack: correct, but thin.
+  The 100% direction accuracy is partly the model copying the worded comparison, which is the
+  point of the change, but it is not evidence of understanding.
+
+### Validator v3: a role check
+- New check `role`: when the affected asset is the destination, no text may say to block it
+  (`block|ban|deny … HOST_03`) or make it the subject of an attack verb (`HOST_03 tried / sent /
+  scanned …`). When our asset is the *source* (a bot), blocking the far end and isolating our host
+  are correct, so the check does not apply.
+- Re-validated: v2 first attempt 95% (one indicators failure, the port-scan alert), and its retry
+  now fails the role check, so **v2: 95% within budget, 5% fallback**. The role check fired only
+  on that alert in both runs. v1 is unchanged (20%).
+
 ### Open
-- Run prompt v2 (`make explain`) and fill its README column; compare first-attempt pass rate,
-  direction accuracy, Flesch and latency with v1.
-- If latency matters for the demo: try `qwen2.5:7b-instruct` only for the ablation (Day 14); keep 3B
-  as the default on this Mac.
+- Prompt v3 (optional, one 17-minute run): drop the verbatim example (keep the style rules), state
+  the roles in the payload (`our_asset`, `other_party` tokens), and ask the evidence to say why the
+  comparison matters for this attack. Compare copy rate, Flesch, role failures with v2.
+- Day 14 ablations: a larger model (`qwen2.5:7b-instruct`) and grounding on/off.
 - Day 10: Presidio for `context_text` and the Fernet vault; then the leak test covers free text too.

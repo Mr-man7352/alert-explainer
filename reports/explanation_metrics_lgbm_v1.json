@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-22T17:59:16+00:00",
+  "generated_at": "2026-11-22T18:30:54+00:00",
   "n_alerts": 20,
   "llm": {
     "backend": "ollama",
@@ -48,6 +48,7 @@
   "readability": {
     "all_shown": {
       "n": 20,
+      "copies_example_sentence": 0.0,
       "flesch_mean": 63.8,
       "flesch_median": 63.5,
       "share_plain_english": 0.8,
@@ -55,6 +56,7 @@
     },
     "llm_shown": {
       "n": 4,
+      "copies_example_sentence": 0.0,
       "flesch_mean": 47.6,
       "flesch_median": 46.45,
       "share_plain_english": 0.25,
@@ -62,6 +64,7 @@
     },
     "template_shown": {
       "n": 16,
+      "copies_example_sentence": 0.0,
       "flesch_mean": 67.8,
       "flesch_median": 66.7,
       "share_plain_english": 0.9375,

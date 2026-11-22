@@ -197,6 +197,17 @@ def test_run_and_metrics(tmp_path: Path) -> None:
     assert again["validator"] == m["validator"] and again["technique"] == m["technique"]
 
 
+def test_copies_example_detects_verbatim_sentences() -> None:
+    from alert_explainer.explain.evaluate import copies_example
+    from alert_explainer.explain.prompts import MANAGER_EXAMPLE
+    from alert_explainer.explain.schemas import Explanation
+
+    a = json.loads(_good_for(ALERT))
+    assert not copies_example(Explanation.model_validate(a))
+    a["manager"]["business_impact"] = MANAGER_EXAMPLE["business_impact"]
+    assert copies_example(Explanation.model_validate(a))
+
+
 def test_template_only_run(tmp_path: Path) -> None:
     alerts_path = tmp_path / "alerts.json"
     alerts_path.write_text(json.dumps([a.model_dump() for a in _alerts()]))

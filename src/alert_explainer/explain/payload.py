@@ -115,8 +115,8 @@ def llm_payload(alert: Alert, tokens: TokenMap) -> dict[str, Any]:
         elif name == "context_text":
             value = sanitise_untrusted(value)
         payload[name] = value
-        if name == "dst_port" and int(value) in SERVICES:
-            payload["dst_service"] = SERVICES[int(value)]
+        if name == "dst_port" and alert.dst_port in SERVICES:
+            payload["dst_service"] = SERVICES[alert.dst_port]
         if name == "family":
             payload["family_description"] = FAMILY_DESCRIPTION.get(str(value), str(value))
     return payload
