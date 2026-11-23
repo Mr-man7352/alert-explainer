@@ -91,7 +91,7 @@ def update_user(
         user.disabled = body.disabled
     if body.password is not None:
         user.hashed_password = hash_password(body.password)
-        changes["password"] = "changed"  # noqa: S105 - recorded as an event, never the value
+        changes["password_changed"] = True  # an event; the value is never recorded
     audit.record(session, "user.update", admin.username, admin.role, username, detail=changes)
     session.commit()
     return _user_out(user)

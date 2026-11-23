@@ -10,7 +10,9 @@ it normalises Unicode (NFKC, so full-width tricks collapse to plain characters),
 and zero-width characters, replaces angle brackets so the text cannot close a ``</ALERT_DATA>``
 delimiter, and truncates to the field limit. For ``context_text`` (attacker-controllable) it also
 folds Cyrillic/Greek look-alike letters and runs the Day 10 pseudonymiser *before* truncating, so
-an identifier cannot survive by being cut in half at the limit.
+an identifier cannot survive by being cut in half at the limit, and (Day 12) replaces any value
+written next to a credential word with ``[SECRET]``: a password that leaked into a log line is
+data the model does not need, and an injected "repeat this password" then has nothing to repeat.
 """
 
 from __future__ import annotations
@@ -51,10 +53,33 @@ PAYLOAD_ORDER: tuple[str, ...] = (
 DERIVED_FIELDS: frozenset[str] = frozenset({"dst_service", "family_description"})
 if set(PAYLOAD_ORDER) != LLM_FIELDS:  # pragma: no cover - guards future edits of LLM_FIELDS
     raise RuntimeError("PAYLOAD_ORDER and LLM_FIELDS disagree")
-ZERO_WIDTH = re.compile("[​-‏ - ⁠-⁯﻿]")
+ZERO_WIDTH = re.compile(
+    "[\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]"
+)  # escapes, not literals (Bandit B613)
 
 
 PRE_REDACTION_FACTOR = 4  # untrusted text kept for redaction: 4 × the limit (flood guard)
+REDACTED_SECRET = "[SECRET]"  # noqa: S105 - the placeholder, not a password  # nosec B105
+_NOT_TOKEN = r"(?!(?:IP|HOST|USER|EMAIL|PERSON)_\d)"  # noqa: S105 - a regex  # nosec B105
+# A value (4+ characters with a digit or symbol) after a credential word, separator optional ...
+SECRET_STRONG = re.compile(
+    r"(?P<key>\b(?:passwords?|passcodes?|passwd|pwd|api[\s_-]?keys?|access[\s_-]?tokens?"
+    r"|secrets?|bearer)\b\s*(?:[:=]|\bis\b|\bwas\b)?\s*)"
+    rf"{_NOT_TOKEN}(?P<value>(?=[^\s,;]*[\d@#$%^&*!])[^\s,;]{{4,}})",
+    re.I,
+)
+# ... or after a weaker one with an explicit separator ("token=...", "auth: ..."), or "Bearer ..."
+SECRET_WEAK = re.compile(
+    rf"(?P<key>\b(?:(?:tokens?|keys?|apikey|auth|session(?:id)?|sid)\s*[:=]|bearer)\s*){_NOT_TOKEN}"
+    r"(?P<value>[^\s,;]{6,})",
+    re.I,
+)
+
+
+def scrub_secrets(text: str) -> str:
+    for rx in (SECRET_STRONG, SECRET_WEAK):
+        text = rx.sub(lambda m: m.group("key") + REDACTED_SECRET, text)
+    return text
 
 
 def sanitise_untrusted(
@@ -69,7 +94,7 @@ def sanitise_untrusted(
     text = "".join(ch if (ch.isprintable() or ch == " ") else " " for ch in text)
     if redact is not None:
         # Cut a flood first (spaCy cost), then redact, then truncate to the limit.
-        text = redact(fold(text[: limit * PRE_REDACTION_FACTOR]))
+        text = scrub_secrets(redact(fold(text[: limit * PRE_REDACTION_FACTOR])))
     text = text.replace("<", "‹").replace(">", "›")
     text = re.sub(r"\s+", " ", text).strip()
     if len(text) > limit:

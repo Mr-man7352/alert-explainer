@@ -42,6 +42,10 @@ dependencies = [
     "alembic>=1.14",
     "psycopg[binary]>=3.2",
     "httpx>=0.28",
+    # Day 12: the prompt-injection cases are YAML
+    "pyyaml>=6.0.2",
+    # Day 13: the dashboard
+    "streamlit>=1.40",
 ]
 
 [project.scripts]
@@ -55,6 +59,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pre-commit>=4.0",
+    "bandit[toml]>=1.8",  # Day 12: security linter (CI)
     "shap>=0.46",  # test-only: checks LightGBM's built-in TreeSHAP against shap.TreeExplainer
 ]
 
@@ -99,11 +104,23 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "f
 "src/alert_explainer/data/synthetic.py" = ["S311"]
 "src/alert_explainer/privacy/leak_check.py" = ["S311"]  # synthetic test text, not security
 
+[tool.bandit]
+# Day 12. Run with `uv run bandit -c pyproject.toml -r src`. Tests are excluded (they assert by
+# design). B101 (assert) is skipped because every assert in src/ narrows a type and carries a
+# reviewed `noqa: S101` from Ruff's copy of the same rule; other findings are fixed or carry an
+# inline `# nosec <id>` with the reason.
+exclude_dirs = ["tests", ".venv"]
+skips = ["B101"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
 markers = ["slow: trains a model; deselect with -m 'not slow'"]
-filterwarnings = ["ignore:.*HTTP_4\\d\\d_.* is deprecated:DeprecationWarning"]
+filterwarnings = [
+    "ignore:.*HTTP_4\\d\\d_.* is deprecated:DeprecationWarning",
+    # the UI client passes a per-call timeout for /explain; FastAPI's TestClient ignores it
+    "ignore:You should not use the 'timeout' argument with the TestClient",
+]
 
 [tool.mypy]
 python_version = "3.12"

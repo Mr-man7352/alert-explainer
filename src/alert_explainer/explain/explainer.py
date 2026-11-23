@@ -32,6 +32,7 @@ from alert_explainer.explain.schemas import Alert, Explanation
 from alert_explainer.explain.validator import (
     Failure,
     ValidationResult,
+    canonical_explanation,
     validate,
     validate_explanation,
 )
@@ -132,7 +133,7 @@ class Explainer:
                 )
             )
             if result.passed and expl is not None:
-                shown = expl
+                shown = canonical_explanation(expl)  # "Host 02" → "HOST_02"
                 break
             if result.checks_failed == ["llm_error"]:
                 break  # the server is down; retrying the same call will not help

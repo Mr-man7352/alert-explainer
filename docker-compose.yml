@@ -1,8 +1,12 @@
-# Day 11: PostgreSQL + a one-off migration job + the API. The dashboard is added on Day 13.
+# PostgreSQL, one-off migration and demo-seed jobs, the API (Day 11) and the dashboard (Day 13).
 # Ollama runs on the host (it needs the Mac GPU), not in a container.
 #
-#   docker compose up -d --build        # db, migrations, api on http://127.0.0.1:8000
+#   docker compose up -d --build        # dashboard on http://localhost:8501, API on :8000
 #   docker compose exec api ae create-user --username alice --role analyst
+#
+# With AE_DEMO_PASSWORD in .env, the seed job creates the users viewer, analyst and admin (that
+# password) and imports data/alerts/alerts_lgbm.json, with template explanations for 12 alerts.
+# Without it the job does nothing. The dashboard container gets no secrets: it only calls the API.
 #
 # Two database roles: POSTGRES_USER owns the schema and runs the migrations; the API connects
 # as APP_DB_USER, which has only INSERT/SELECT on audit_log (docker/postgres/init-app-role.sh
@@ -36,6 +40,19 @@ services:
         condition: service_healthy
     restart: "no"
 
+  seed:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-ae_app}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+    command: ["ae", "seed-demo", "--explain-template", "12"]
+    volumes:
+      - ./data:/app/data:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   api:
     build: .
     container_name: alert-explainer-api
@@ -54,8 +71,27 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
+
+  ui:
+    build: .
+    container_name: alert-explainer-ui
+    restart: unless-stopped
+    environment:
+      AE_API_URL: http://api:8000
+    command: ["streamlit", "run", "src/alert_explainer/ui/dashboard.py",
+              "--server.port", "8501", "--server.address", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:8501:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata: {}

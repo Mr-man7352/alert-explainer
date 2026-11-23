@@ -1,5 +1,5 @@
 # Install once with: uv run pre-commit install
-# Update hook versions with: uv run pre-commit autoupdate
+# Update the pinned hooks with: uv run pre-commit autoupdate
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
@@ -11,12 +11,21 @@ repos:
       - id: check-added-large-files
         args: ["--maxkb=5000"]   # stops a CIC-IDS2017 CSV or model weights being committed
       - id: detect-private-key
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.4
+  # Ruff runs from the project's own environment, so the hook, `make lint` and CI use the one
+  # version pinned in uv.lock. (A separately pinned hook, v0.8.4, formatted differently from the
+  # locked ruff and rewrote a file CI considered correct: Day 13.)
+  - repo: local
     hooks:
       - id: ruff
-        args: [--fix]
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types_or: [python, pyi]
       - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types_or: [python, pyi]
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.21.2
     hooks:

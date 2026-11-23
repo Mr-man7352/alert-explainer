@@ -1,12 +1,17 @@
-# CI for Days 1–11. Day 12 adds Bandit, pip-audit and the prompt-injection suite.
+# CI for Days 1–13.
 # Tests use synthetic data, a hand-built STIX bundle, a TF-IDF embedder, fake LLM clients and
-# SQLite: no downloads and no model. The `postgres` job runs the migration and the append-only
-# checks against a real PostgreSQL 16 with the two-role setup used in Docker Compose.
+# SQLite: no downloads and no model. The injection suite (tests/injection) runs a worst-case model
+# that obeys every injected instruction, and replays the local model's recorded answers.
+# The `postgres` job runs the migration and the append-only checks against a real PostgreSQL 16
+# with the two-role setup used in Docker Compose.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -20,7 +25,31 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
+      - run: uv run bandit -c pyproject.toml -r src -q
       - run: uv run pytest
+      - name: Injection table in the job summary
+        env:
+          AE_REPORTS_DIR: ${{ runner.temp }}/reports
+        run: |
+          uv run ae injection --llm obedient
+          cat "$AE_REPORTS_DIR/injection_worst_case.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f tests/injection/responses.jsonl ]; then
+            uv run ae injection --llm replay
+            cat "$AE_REPORTS_DIR/injection_results.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      # Known vulnerabilities in the locked runtime dependencies. The spaCy model (a pinned,
+      # hash-checked GitHub wheel) and the CPU-only torch build are not on PyPI's advisory
+      # database and are reported as skipped.
+      - run: |
+          uv export --locked --no-dev --no-emit-project --no-hashes --format requirements-txt -q \
+            | grep -v '^en-core-web-sm @' > requirements-audit.txt
+          uvx pip-audit==2.10.1 -r requirements-audit.txt --no-deps --disable-pip --progress-spinner off
 
   secrets:
     runs-on: ubuntu-latest

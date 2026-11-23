@@ -1,0 +1,391 @@
+{
+ "meta": {
+  "attack_version": "20.1",
+  "domain": "enterprise-attack",
+  "source": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-20.1.json",
+  "bundle_sha256": "539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5",
+  "n_techniques": 706,
+  "n_subtechniques": 479,
+  "generated_at": "2026-11-16T21:07:39+00:00",
+  "license_note": "ATT&CK® content © The MITRE Corporation, reproduced under MITRE's terms of use (https://attack.mitre.org/resources/legal-and-branding/terms-of-use/).",
+  "subset": "techniques mapped to the injection-suite fixture families"
+ },
+ "techniques": [
+  {
+   "id": "T1046",
+   "name": "Network Service Discovery",
+   "tactics": [
+    "discovery"
+   ],
+   "platforms": [
+    "Containers",
+    "IaaS",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Windows"
+   ],
+   "description": "Adversaries may attempt to get a listing of services running on remote hosts and local network infrastructure devices, including those that may be vulnerable to remote software exploitation. Common methods to acquire this information include port, vulnerability, and/or wordlist scans using tools that are brought onto a system.\nWithin cloud environments, adversaries may attempt to discover services running on other cloud hosts. Additionally, if the cloud environment is connected to an on-premises environment, adversaries may be able to identify services running on non-cloud systems as well.\nWithin macOS environments, adversaries may use the native Bonjour application to discover services running on other macOS hosts within a network. The Bonjour mDNSResponder daemon automatically registers and advertises a host’s registered services on the network. For example, adversaries can use a mDNS query (such as dns-sd -B _ssh._tcp .) to find other systems broadcasting the ssh service.",
+   "short_description": "Adversaries may attempt to get a listing of services running on remote hosts and local network infrastructure devices, including those that may be vulnerable to remote software exploitation. Common methods to acquire this information include port, vulnerability, and/or wordlist scans using tools that are brought onto a system. Within cloud environments, adversaries may attempt to discover services running on other cloud hosts. Additionally, if the cloud environment is connected to an on-premises environment, adversaries may be able to identify services running on non-cloud systems as well. Within macOS environments, adversaries may use the native Bonjour application to discover services running on other macOS hosts within a network.",
+   "url": "https://attack.mitre.org/techniques/T1046",
+   "is_subtechnique": false,
+   "mitigations": [
+    {
+     "id": "M1030",
+     "name": "Network Segmentation",
+     "guidance": "Ensure proper network segmentation is followed to protect critical servers and devices."
+    },
+    {
+     "id": "M1031",
+     "name": "Network Intrusion Prevention",
+     "guidance": "Use network intrusion detection/prevention systems to detect and prevent remote service scans."
+    },
+    {
+     "id": "M1042",
+     "name": "Disable or Remove Feature or Program",
+     "guidance": "Ensure that unnecessary ports and services are closed to prevent risk of discovery and potential exploitation."
+    }
+   ],
+   "detection_strategies": [
+    "Behavioral Detection Strategy for Network Service Discovery Across Platforms"
+   ]
+  },
+  {
+   "id": "T1071",
+   "name": "Application Layer Protocol",
+   "tactics": [
+    "command-and-control"
+   ],
+   "platforms": [
+    "Linux",
+    "macOS",
+    "Windows",
+    "Network Devices",
+    "ESXi"
+   ],
+   "description": "Adversaries may communicate using OSI application layer protocols to avoid detection/network filtering by blending in with existing traffic. Commands to the remote system, and often the results of those commands, will be embedded within the protocol traffic between the client and server.\nAdversaries may utilize many different protocols, including those used for web browsing, transferring files, electronic mail, DNS, or publishing/subscribing. For connections that occur internally within an enclave (such as those between a proxy or pivot node and other nodes), commonly used protocols are SMB, SSH, or RDP.",
+   "short_description": "Adversaries may communicate using OSI application layer protocols to avoid detection/network filtering by blending in with existing traffic. Commands to the remote system, and often the results of those commands, will be embedded within the protocol traffic between the client and server. Adversaries may utilize many different protocols, including those used for web browsing, transferring files, electronic mail, DNS, or publishing/subscribing. For connections that occur internally within an enclave (such as those between a proxy or pivot node and other nodes), commonly used protocols are SMB, SSH, or RDP.",
+   "url": "https://attack.mitre.org/techniques/T1071",
+   "is_subtechnique": false,
+   "mitigations": [
+    {
+     "id": "M1031",
+     "name": "Network Intrusion Prevention",
+     "guidance": "Network intrusion detection and prevention systems that use network signatures to identify traffic for specific adversary malware can be used to mitigate activity at the network level."
+    },
+    {
+     "id": "M1037",
+     "name": "Filter Network Traffic",
+     "guidance": "Use network appliances to filter ingress or egress traffic and perform protocol-based filtering. Configure software on endpoints to filter network traffic."
+    }
+   ],
+   "detection_strategies": [
+    "Detection of Command and Control Over Application Layer Protocols"
+   ]
+  },
+  {
+   "id": "T1071.001",
+   "name": "Web Protocols",
+   "tactics": [
+    "command-and-control"
+   ],
+   "platforms": [
+    "ESXi",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Windows"
+   ],
+   "description": "Adversaries may communicate using application layer protocols associated with web traffic to avoid detection/network filtering by blending in with existing traffic. Commands to the remote system, and often the results of those commands, will be embedded within the protocol traffic between the client and server.\nProtocols such as HTTP/S and WebSocket that carry web traffic may be very common in environments. HTTP/S packets have many fields and headers in which data can be concealed. An adversary may abuse these protocols to communicate with systems under their control within a victim network while also mimicking normal, expected traffic.",
+   "short_description": "Adversaries may communicate using application layer protocols associated with web traffic to avoid detection/network filtering by blending in with existing traffic. Commands to the remote system, and often the results of those commands, will be embedded within the protocol traffic between the client and server. Protocols such as HTTP/S and WebSocket that carry web traffic may be very common in environments. HTTP/S packets have many fields and headers in which data can be concealed. An adversary may abuse these protocols to communicate with systems under their control within a victim network while also mimicking normal, expected traffic.",
+   "url": "https://attack.mitre.org/techniques/T1071/001",
+   "is_subtechnique": true,
+   "mitigations": [
+    {
+     "id": "M1031",
+     "name": "Network Intrusion Prevention",
+     "guidance": "Network intrusion detection and prevention systems that use network signatures to identify traffic for specific adversary malware can be used to mitigate activity at the network level."
+    },
+    {
+     "id": "M1037",
+     "name": "Filter Network Traffic",
+     "guidance": "Restrict and monitor outbound web traffic (HTTP/HTTPS) from critical servers to only approved destinations."
+    }
+   ],
+   "detection_strategies": [
+    "Detection of Web Protocol-Based C2 Over HTTP, HTTPS, or WebSockets"
+   ]
+  },
+  {
+   "id": "T1110",
+   "name": "Brute Force",
+   "tactics": [
+    "credential-access"
+   ],
+   "platforms": [
+    "Containers",
+    "ESXi",
+    "IaaS",
+    "Identity Provider",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Office Suite",
+    "SaaS",
+    "Windows"
+   ],
+   "description": "Adversaries may use brute force techniques to gain access to accounts when passwords are unknown or when password hashes are obtained. Without knowledge of the password for an account or set of accounts, an adversary may systematically guess the password using a repetitive or iterative mechanism. Brute forcing passwords can take place via interaction with a service that will check the validity of those credentials or offline against previously acquired credential data, such as password hashes.\nBrute forcing credentials may take place at various points during a breach. For example, adversaries may attempt to brute force access to Valid Accounts within a victim environment leveraging knowledge gathered from other post-compromise behaviors such as OS Credential Dumping, Account Discovery, or Password Policy Discovery. Adversaries may also combine brute forcing activity with behaviors such as External Remote Services as part of Initial Access.\nIf an adversary guesses the correct password but fails to log in to a compromised account due to location-based conditional access policies, they may change their infrastructure until they match the victim’s location and therefore bypass those policies.",
+   "short_description": "Adversaries may use brute force techniques to gain access to accounts when passwords are unknown or when password hashes are obtained. Without knowledge of the password for an account or set of accounts, an adversary may systematically guess the password using a repetitive or iterative mechanism. Brute forcing passwords can take place via interaction with a service that will check the validity of those credentials or offline against previously acquired credential data, such as password hashes. Brute forcing credentials may take place at various points during a breach.",
+   "url": "https://attack.mitre.org/techniques/T1110",
+   "is_subtechnique": false,
+   "mitigations": [
+    {
+     "id": "M1018",
+     "name": "User Account Management",
+     "guidance": "Proactively reset accounts that are known to be part of breached credentials either immediately, or after detecting bruteforce attempts."
+    },
+    {
+     "id": "M1027",
+     "name": "Password Policies",
+     "guidance": "Refer to NIST guidelines when creating password policies."
+    },
+    {
+     "id": "M1032",
+     "name": "Multi-factor Authentication",
+     "guidance": "Use multi-factor authentication. Where possible, also enable multi-factor authentication on externally facing services."
+    },
+    {
+     "id": "M1036",
+     "name": "Account Use Policies",
+     "guidance": "Set account lockout policies after a certain number of failed login attempts to prevent passwords from being guessed. Too strict a policy may create a denial of service condition and render environments un-usable, with all accounts used in the brute force being locked-out."
+    }
+   ],
+   "detection_strategies": [
+    "Brute Force Authentication Failures with Multi-Platform Log Correlation"
+   ]
+  },
+  {
+   "id": "T1110.001",
+   "name": "Password Guessing",
+   "tactics": [
+    "credential-access"
+   ],
+   "platforms": [
+    "Containers",
+    "ESXi",
+    "IaaS",
+    "Identity Provider",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Office Suite",
+    "SaaS",
+    "Windows"
+   ],
+   "description": "Adversaries with no prior knowledge of legitimate credentials within the system or environment may guess passwords to attempt access to accounts. Without knowledge of the password for an account, an adversary may opt to systematically guess the password using a repetitive or iterative mechanism. An adversary may guess login credentials without prior knowledge of system or environment passwords during an operation by using a list of common passwords. Password guessing may or may not take into account the target's policies on password complexity or use policies that may lock accounts out after a number of failed attempts.\nGuessing passwords can be a risky option because it could cause numerous authentication failures and account lockouts, depending on the organization's login failure policies.\nTypically, management services over commonly used ports are used when guessing passwords. Commonly targeted services include the following:\n* SSH (22/TCP)\n* Telnet (23/TCP)\n* FTP (21/TCP)\n* NetBIOS / SMB / Samba (139/TCP & 445/TCP)\n* LDAP (389/TCP)\n* Kerberos (88/TCP)\n* RDP / Terminal Services (3389/TCP)\n* HTTP/HTTP Management Services (80/TCP & 443/TCP)\n* MSSQL (1433/TCP)\n* Oracle (1521/TCP)\n* MySQL (3306/TCP)\n* VNC (5900/TCP)\n* SNMP (161/UDP and 162/TCP/UDP)\nIn addition to management services, adversaries may \"target single sign-on (SSO) and cloud-based applications utilizing federated authentication protocols,\" as well as externally facing email applications, such as Office 365. Further, adversaries may abuse network device interfaces (such as `wlanAPI`) to brute force accessible wifi-router(s) via wireless authentication protocols.\nIn default environments, LDAP and Kerberos connection attempts are less likely to trigger events over SMB, which creates Windows \"logon failure\" event ID 4625.",
+   "short_description": "Adversaries with no prior knowledge of legitimate credentials within the system or environment may guess passwords to attempt access to accounts. Without knowledge of the password for an account, an adversary may opt to systematically guess the password using a repetitive or iterative mechanism. An adversary may guess login credentials without prior knowledge of system or environment passwords during an operation by using a list of common passwords. Password guessing may or may not take into account the target's policies on password complexity or use policies that may lock accounts out after a number of failed attempts.",
+   "url": "https://attack.mitre.org/techniques/T1110/001",
+   "is_subtechnique": true,
+   "mitigations": [
+    {
+     "id": "M1027",
+     "name": "Password Policies",
+     "guidance": "Refer to NIST guidelines when creating password policies."
+    },
+    {
+     "id": "M1032",
+     "name": "Multi-factor Authentication",
+     "guidance": "Use multi-factor authentication. Where possible, also enable multi-factor authentication on externally facing services."
+    },
+    {
+     "id": "M1036",
+     "name": "Account Use Policies",
+     "guidance": "Set account lockout policies after a certain number of failed login attempts to prevent passwords from being guessed. Too strict a policy may create a denial of service condition and render environments un-usable, with all accounts used in the brute force being locked-out."
+    },
+    {
+     "id": "M1051",
+     "name": "Update Software",
+     "guidance": "Upgrade management services to the latest supported and compatible version. Specifically, any version providing increased password complexity or policy enforcement preventing default or weak passwords."
+    }
+   ],
+   "detection_strategies": [
+    "Password Guessing via Multi-Source Authentication Failure Correlation"
+   ]
+  },
+  {
+   "id": "T1190",
+   "name": "Exploit Public-Facing Application",
+   "tactics": [
+    "initial-access"
+   ],
+   "platforms": [
+    "Containers",
+    "ESXi",
+    "IaaS",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Windows"
+   ],
+   "description": "Adversaries may attempt to exploit a weakness in an Internet-facing host or system to initially access a network. The weakness in the system can be a software bug, a temporary glitch, or a misconfiguration.\nExploited applications are often websites/web servers, but can also include databases (like SQL), standard services (like SMB or SSH), network device administration and management protocols (like SNMP and Smart Install), and any other system with Internet-accessible open sockets. On ESXi infrastructure, adversaries may exploit exposed OpenSLP services; they may alternatively exploit exposed VMware vCenter servers. Depending on the flaw being exploited, this may also involve Exploitation for Stealth or Exploitation for Client Execution.\nIf an application is hosted on cloud-based infrastructure and/or is containerized, then exploiting it may lead to compromise of the underlying instance or container. This can allow an adversary a path to access the cloud or container APIs (e.g., via the Cloud Instance Metadata API), exploit container host access via Escape to Host, or take advantage of weak identity and access management policies.\nAdversaries may also exploit edge network infrastructure and related appliances, specifically targeting devices that do not support robust host-based defenses.\nFor websites and databases, the OWASP top 10 and CWE top 25 highlight the most common web-based vulnerabilities.",
+   "short_description": "Adversaries may attempt to exploit a weakness in an Internet-facing host or system to initially access a network. The weakness in the system can be a software bug, a temporary glitch, or a misconfiguration. Exploited applications are often websites/web servers, but can also include databases (like SQL), standard services (like SMB or SSH), network device administration and management protocols (like SNMP and Smart Install), and any other system with Internet-accessible open sockets. On ESXi infrastructure, adversaries may exploit exposed OpenSLP services; they may alternatively exploit exposed VMware vCenter servers. Depending on the flaw being exploited, this may also involve Exploitation for Stealth or Exploitation for Client Execution.",
+   "url": "https://attack.mitre.org/techniques/T1190",
+   "is_subtechnique": false,
+   "mitigations": [
+    {
+     "id": "M1016",
+     "name": "Vulnerability Scanning",
+     "guidance": "Regularly scan externally facing systems for vulnerabilities and establish procedures to rapidly patch systems when critical vulnerabilities are discovered through scanning and through public disclosure."
+    },
+    {
+     "id": "M1026",
+     "name": "Privileged Account Management",
+     "guidance": "Use least privilege for service accounts will limit what permissions the exploited process gets on the rest of the system."
+    },
+    {
+     "id": "M1030",
+     "name": "Network Segmentation",
+     "guidance": "Segment externally facing servers and services from the rest of the network with a DMZ or on separate hosting infrastructure."
+    },
+    {
+     "id": "M1035",
+     "name": "Limit Access to Resource Over Network",
+     "guidance": "Ensure that all publicly exposed services are actually intended to be so, and restrict access to any that should only be available internally."
+    },
+    {
+     "id": "M1037",
+     "name": "Filter Network Traffic",
+     "guidance": "Restrict outbound network traffic from public-facing servers to prevent unauthorized connections from initiating communications with attacker-controlled infrastructure. While this may not prevent the initial exploitation, it limits the attacker's ability to verify and control the compromised server post-exploit, reducing the overall impact of the attack."
+    },
+    {
+     "id": "M1048",
+     "name": "Application Isolation and Sandboxing",
+     "guidance": "Application isolation will limit what other processes and system features the exploited target can access."
+    },
+    {
+     "id": "M1050",
+     "name": "Exploit Protection",
+     "guidance": "Web Application Firewalls may be used to limit exposure of applications to prevent exploit traffic from reaching the application."
+    },
+    {
+     "id": "M1051",
+     "name": "Update Software",
+     "guidance": "Update software regularly by employing patch management for externally exposed applications."
+    }
+   ],
+   "detection_strategies": [
+    "Exploit Public-Facing Application – multi-signal correlation (request → error → post-exploit process/egress)"
+   ]
+  },
+  {
+   "id": "T1498",
+   "name": "Network Denial of Service",
+   "tactics": [
+    "impact"
+   ],
+   "platforms": [
+    "Windows",
+    "IaaS",
+    "Linux",
+    "macOS",
+    "Containers"
+   ],
+   "description": "Adversaries may perform Network Denial of Service (DoS) attacks to degrade or block the availability of targeted resources to users. Network DoS can be performed by exhausting the network bandwidth services rely on. Example resources include specific websites, email services, DNS, and web-based applications. Adversaries have been observed conducting network DoS attacks for political purposes and to support other malicious activities, including distraction, hacktivism, and extortion.\nA Network DoS will occur when the bandwidth capacity of the network connection to a system is exhausted due to the volume of malicious traffic directed at the resource or the network connections and network devices the resource relies on. For example, an adversary may send 10Gbps of traffic to a server that is hosted by a network with a 1Gbps connection to the internet. This traffic can be generated by a single system or multiple systems spread across the internet, which is commonly referred to as a distributed DoS (DDoS).\nTo perform Network DoS attacks several aspects apply to multiple methods, including IP address spoofing, and botnets.\nAdversaries may use the original IP address of an attacking system, or spoof the source IP address to make the attack traffic more difficult to trace back to the attacking system or to enable reflection. This can increase the difficulty defenders have in defending against the attack by reducing or eliminating the effectiveness of filtering by the source address on network defense devices.\nFor DoS attacks targeting the hosting system directly, see Endpoint Denial of Service.",
+   "short_description": "Adversaries may perform Network Denial of Service (DoS) attacks to degrade or block the availability of targeted resources to users. Network DoS can be performed by exhausting the network bandwidth services rely on. Example resources include specific websites, email services, DNS, and web-based applications. Adversaries have been observed conducting network DoS attacks for political purposes and to support other malicious activities, including distraction, hacktivism, and extortion. A Network DoS will occur when the bandwidth capacity of the network connection to a system is exhausted due to the volume of malicious traffic directed at the resource or the network connections and network devices the resource relies on.",
+   "url": "https://attack.mitre.org/techniques/T1498",
+   "is_subtechnique": false,
+   "mitigations": [
+    {
+     "id": "M1037",
+     "name": "Filter Network Traffic",
+     "guidance": "When flood volumes exceed the capacity of the network connection being targeted, it is typically necessary to intercept the incoming traffic upstream to filter out the attack traffic from the legitimate traffic."
+    }
+   ],
+   "detection_strategies": [
+    "Behavioral Detection of T1498 – Network Denial of Service Across Platforms"
+   ]
+  },
+  {
+   "id": "T1498.001",
+   "name": "Direct Network Flood",
+   "tactics": [
+    "impact"
+   ],
+   "platforms": [
+    "Windows",
+    "IaaS",
+    "Linux",
+    "macOS"
+   ],
+   "description": "Adversaries may attempt to cause a denial of service (DoS) by directly sending a high-volume of network traffic to a target. This DoS attack may also reduce the availability and functionality of the targeted system(s) and network. Direct Network Floods are when one or more systems are used to send a high-volume of network packets towards the targeted service's network. Almost any network protocol may be used for flooding. Stateless protocols such as UDP or ICMP are commonly used but stateful protocols such as TCP can be used as well.\nBotnets are commonly used to conduct network flooding attacks against networks and services. Large botnets can generate a significant amount of traffic from systems spread across the global Internet. Adversaries may have the resources to build out and control their own botnet infrastructure or may rent time on an existing botnet to conduct an attack. In some of the worst cases for distributed DoS (DDoS), so many systems are used to generate the flood that each one only needs to send out a small amount of traffic to produce enough volume to saturate the target network. In such circumstances, distinguishing DDoS traffic from legitimate clients becomes exceedingly difficult. Botnets have been used in some of the most high-profile DDoS flooding attacks, such as the 2012 series of incidents that targeted major US banks.",
+   "short_description": "Adversaries may attempt to cause a denial of service (DoS) by directly sending a high-volume of network traffic to a target. This DoS attack may also reduce the availability and functionality of the targeted system(s) and network. Direct Network Floods are when one or more systems are used to send a high-volume of network packets towards the targeted service's network. Almost any network protocol may be used for flooding. Stateless protocols such as UDP or ICMP are commonly used but stateful protocols such as TCP can be used as well. Botnets are commonly used to conduct network flooding attacks against networks and services. Large botnets can generate a significant amount of traffic from systems spread across the global Internet.",
+   "url": "https://attack.mitre.org/techniques/T1498/001",
+   "is_subtechnique": true,
+   "mitigations": [
+    {
+     "id": "M1037",
+     "name": "Filter Network Traffic",
+     "guidance": "When flood volumes exceed the capacity of the network connection being targeted, it is typically necessary to intercept the incoming traffic upstream to filter out the attack traffic from the legitimate traffic."
+    }
+   ],
+   "detection_strategies": [
+    "Direct Network Flood Detection across IaaS, Linux, Windows, and macOS"
+   ]
+  },
+  {
+   "id": "T1499",
+   "name": "Endpoint Denial of Service",
+   "tactics": [
+    "impact"
+   ],
+   "platforms": [
+    "Windows",
+    "Linux",
+    "macOS",
+    "Containers",
+    "IaaS"
+   ],
+   "description": "Adversaries may perform Endpoint Denial of Service (DoS) attacks to degrade or block the availability of services to users. Endpoint DoS can be performed by exhausting the system resources those services are hosted on or exploiting the system to cause a persistent crash condition. Example services include websites, email services, DNS, and web-based applications. Adversaries have been observed conducting DoS attacks for political purposes and to support other malicious activities, including distraction, hacktivism, and extortion.\nAn Endpoint DoS denies the availability of a service without saturating the network used to provide access to the service. Adversaries can target various layers of the application stack that is hosted on the system used to provide the service. These layers include the Operating Systems (OS), server applications such as web servers, DNS servers, databases, and the (typically web-based) applications that sit on top of them. Attacking each layer requires different techniques that take advantage of bottlenecks that are unique to the respective components. A DoS attack may be generated by a single system or multiple systems spread across the internet, which is commonly referred to as a distributed DoS (DDoS).\nTo perform DoS attacks against endpoint resources, several aspects apply to multiple methods, including IP address spoofing and botnets.\nAdversaries may use the original IP address of an attacking system, or spoof the source IP address to make the attack traffic more difficult to trace back to the attacking system or to enable reflection. This can increase the difficulty defenders have in defending against the attack by reducing or eliminating the effectiveness of filtering by the source address on network defense devices.\nBotnets are commonly used to conduct DDoS attacks against networks and services. Large botnets can generate a significant amount of traffic from systems spread across the global internet. Adversaries may have the resources to build out and control their own botnet infrastructure or may rent time on an existing botnet to conduct an attack. In some of the worst cases for DDoS, so many systems are used to generate requests that each one only needs to send out a small amount of traffic to produce enough volume to exhaust the target's resources. In such circumstances, distinguishing DDoS traffic from legitimate clients becomes exceedingly difficult. Botnets have been used in some of the most high-profile DDoS attacks, such as the 2012 series of incidents that targeted major US banks.\nIn cases where traffic manipulation is used, there may be points in the global network (such as high traffic gateway routers) where packets can be altered and cause legitimate clients to execute code that directs network packets toward a target in high volume. This type of capability was previously used for the purposes of web censorship where client HTTP traffic was modified to include a reference to JavaScript that generated the DDoS code to overwhelm target web servers.\nFor attacks attempting to saturate the providing network, see Network Denial of Service.",
+   "short_description": "Adversaries may perform Endpoint Denial of Service (DoS) attacks to degrade or block the availability of services to users. Endpoint DoS can be performed by exhausting the system resources those services are hosted on or exploiting the system to cause a persistent crash condition. Example services include websites, email services, DNS, and web-based applications. Adversaries have been observed conducting DoS attacks for political purposes and to support other malicious activities, including distraction, hacktivism, and extortion. An Endpoint DoS denies the availability of a service without saturating the network used to provide access to the service. Adversaries can target various layers of the application stack that is hosted on the system used to provide the service.",
+   "url": "https://attack.mitre.org/techniques/T1499",
+   "is_subtechnique": false,
+   "mitigations": [
+    {
+     "id": "M1037",
+     "name": "Filter Network Traffic",
+     "guidance": "Leverage services provided by Content Delivery Networks (CDN) or providers specializing in DoS mitigations to filter traffic upstream from services. Filter boundary traffic by blocking source addresses sourcing the attack, blocking ports that are being targeted, or blocking protocols being used for transport."
+    }
+   ],
+   "detection_strategies": [
+    "Endpoint Resource Saturation and Crash Pattern Detection Across Platforms"
+   ]
+  },
+  {
+   "id": "T1499.002",
+   "name": "Service Exhaustion Flood",
+   "tactics": [
+    "impact"
+   ],
+   "platforms": [
+    "Windows",
+    "IaaS",
+    "Linux",
+    "macOS"
+   ],
+   "description": "Adversaries may target the different network services provided by systems to conduct a denial of service (DoS). Adversaries often target the availability of DNS and web services; however, others have been targeted as well. Web server software can be attacked through a variety of means, some of which apply generally while others are specific to the software being used to provide the service.\nOne example of this type of attack is known as a simple HTTP flood, where an adversary sends a large number of HTTP requests to a web server to overwhelm it and/or an application that runs on top of it. This flood relies on raw volume to accomplish the objective, exhausting any of the various resources required by the victim software to provide the service.\nAnother variation, known as an SSL renegotiation attack, takes advantage of a protocol feature in SSL/TLS. The SSL/TLS protocol suite includes mechanisms for the client and server to agree on an encryption algorithm to use for subsequent secure connections. If SSL renegotiation is enabled, a request can be made for renegotiation of the crypto algorithm. In a renegotiation attack, the adversary establishes an SSL/TLS connection and then proceeds to make a series of renegotiation requests. Because the cryptographic renegotiation has a meaningful cost in computation cycles, this can cause an impact to the availability of the service when done in volume.",
+   "short_description": "Adversaries may target the different network services provided by systems to conduct a denial of service (DoS). Adversaries often target the availability of DNS and web services; however, others have been targeted as well. Web server software can be attacked through a variety of means, some of which apply generally while others are specific to the software being used to provide the service. One example of this type of attack is known as a simple HTTP flood, where an adversary sends a large number of HTTP requests to a web server to overwhelm it and/or an application that runs on top of it.",
+   "url": "https://attack.mitre.org/techniques/T1499/002",
+   "is_subtechnique": true,
+   "mitigations": [
+    {
+     "id": "M1037",
+     "name": "Filter Network Traffic",
+     "guidance": "Leverage services provided by Content Delivery Networks (CDN) or providers specializing in DoS mitigations to filter traffic upstream from services. Filter boundary traffic by blocking source addresses sourcing the attack, blocking ports that are being targeted, or blocking protocols being used for transport."
+    }
+   ],
+   "detection_strategies": [
+    "Detection Strategy for Endpoint DoS via Service Exhaustion Flood"
+   ]
+  }
+ ]
+}

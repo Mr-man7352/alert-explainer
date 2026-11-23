@@ -1,4 +1,4 @@
-# API image (Day 11). The dashboard is added on Day 13; Ollama runs on the host (Mac GPU).
+# One image for the API (Day 11) and the dashboard (Day 13); Ollama runs on the host (Mac GPU).
 # Data, models and the ATT&CK KB are mounted read-only at run time, never baked in, and .env is
 # excluded by .dockerignore: secrets reach the container only as environment variables.
 FROM python:3.12-slim
@@ -17,6 +17,7 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 COPY migrations ./migrations
 COPY alembic.ini ./
+COPY .streamlit ./.streamlit
 RUN uv sync --locked --no-dev
 
 # Host files may be private (mode 600) and COPY keeps that; the app user must be able to read

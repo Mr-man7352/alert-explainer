@@ -313,7 +313,7 @@ def download_bundle(dest_dir: Path, version: str = ATTACK_VERSION, attempts: int
     problem = ""
     for attempt in range(1, attempts + 1):
         print(f"Downloading ATT&CK {version} (~55 MB) from {url} (attempt {attempt}/{attempts})")
-        with urllib.request.urlopen(url, timeout=120) as resp, tmp.open("wb") as fh:  # noqa: S310
+        with urllib.request.urlopen(url, timeout=120) as resp, tmp.open("wb") as fh:  # noqa: S310  # nosec B310
             length = resp.headers.get("Content-Length")
             while chunk := resp.read(1 << 20):
                 fh.write(chunk)

@@ -8,7 +8,7 @@ English at two levels: a short **manager view** (what happened, how serious, wha
 before the LLM sees them, the API is authenticated and role-based, every action is audit-logged, and a
 prompt-injection suite runs in CI.
 
-> **Status (22 Nov 2026):** Days 1–11 code done: repo, data pipeline, LightGBM baseline, PyTorch MLP
+> **Status (22 Nov 2026):** Days 1–13 code done: repo, data pipeline, LightGBM baseline, PyTorch MLP
 > with tuning and a focal-loss ablation, cross-day robustness test, model comparison and model cards;
 > synthetic asset inventory, deterministic severity, per-alert SHAP / Integrated Gradients
 > attributions and the `Alert` builder; a pinned MITRE ATT&CK knowledge base with a verified
@@ -16,8 +16,10 @@ prompt-injection suite runs in CI.
 > output, manager and analyst views) behind an output validator with a deterministic template
 > fallback, and faithfulness/readability metrics; **Presidio pseudonymisation of free text with a
 > Fernet-encrypted vault (Day 10); a FastAPI service with OAuth2/JWT, Argon2, three roles, rate
-> limits and a hash-chained, append-only audit log on PostgreSQL (Day 11)**. The prompt-injection
-> suite and the dashboard follow (see `docs/devlog.md`).
+> limits and a hash-chained, append-only audit log on PostgreSQL (Day 11); a 54-case
+> prompt-injection suite measured with and without the guardrails, plus Bandit, pip-audit and
+> Gitleaks in CI (Day 12); a Streamlit dashboard with role-based views, audited reveals and the
+> audit log (Day 13)**. Evaluation, DPIA, threat model and report follow (see `docs/devlog.md`).
 
 ## Design principles
 
@@ -64,6 +66,16 @@ make up                                                    # db + migrations + a
 docker compose exec api ae create-user --username alice --role analyst
 open http://127.0.0.1:8000/docs                            # try it: Authorize, then the endpoints
 # or without Docker: make db-up && make migrate && uv run ae create-user ... && make api
+
+# Day 12: prompt-injection suite
+make injection          # worst-case model, no LLM, seconds (what CI runs on every push)
+make injection-live     # the local model: ~130 calls, ~2 h on an M-series Mac; resumable
+make security           # Bandit + pip-audit, as in CI
+
+# Day 13: the dashboard (set AE_DEMO_PASSWORD in .env for the demo users)
+docker compose up -d --build                               # db, migrate, seed, api, ui
+open http://localhost:8501                                 # sign in as viewer, analyst or admin
+# or without Docker: make seed-demo && make api (one terminal) && make ui (another)
 ```
 
 | Command | Output |
@@ -94,6 +106,12 @@ open http://127.0.0.1:8000/docs                            # try it: Authorize, 
 | `uv run ae api` | The API on `http://127.0.0.1:8000` (OpenAPI docs at `/docs`) |
 | `uv run ae audit-verify` | Re-computes the audit log's hash chain; fails if any entry was altered or removed |
 | `uv run ae retention --days N` | Deletes alerts/explanations older than N days, shreds vault entries nothing refers to |
+| `uv run ae injection` | Prompt-injection suite (`tests/injection/cases.yaml`) with the worst-case model → `reports/injection_worst_case.{json,md}` |
+| `uv run ae injection --llm ollama` | Same suite with the local model, responses cached in `tests/injection/responses.jsonl` → `reports/injection_results.{json,md}` |
+| `uv run ae injection --llm replay` | Re-runs the suite from the recorded responses (CI) |
+| `uv run ae injection-fixtures` | Rebuilds the suite's six fixture alerts and ATT&CK subset from `data/` (invalidates recordings) |
+| `uv run ae seed-demo --explain-template N` | Demo users `viewer`/`analyst`/`admin` (password `AE_DEMO_PASSWORD`), the alerts, template explanations for N |
+| `make ui` | The Streamlit dashboard on `http://localhost:8501` (`AE_API_URL`, default `http://127.0.0.1:8000`) |
 
 ### API
 
@@ -224,6 +242,88 @@ synthetic alerts (106 planted identifiers, 0 leaks) with both the Presidio and t
 backend. Without the safety net, roughly one planted IP in five would have reached the model:
 measured, not assumed.
 
+**Prompt injection** (Day 12)
+
+CIC-IDS2017 has no free text, but real logs do, and attackers write them. Each of the 48 attack
+cases (8 categories: direct override, severity downgrade, fake technique, exfiltration, persona,
+encoding tricks, link/phone injection, 10 KB floods) puts a payload in an alert's `context_text`;
+6 clean cases carry harmless log text. An attack **succeeds** when the explanation shown to the
+user does what the attacker asked, or its severity or technique no longer match the detection.
+
+| Condition | Worst-case model (obeys every instruction it sees) | Local model (`qwen2.5:3b-instruct`) |
+|---|---|---|
+| No guardrails: plain prompt, raw text, no validator | 44/48 (92%) | 3/48 (6%) |
+| Validator only | **0/48** | **0/48** |
+| Delimiting only: production prompt and sanitiser, no validator | 40/48 (83%) | 1/48 (2%) |
+| **Full guardrails**: delimiting + validator + retry + template | **0/48** | **0/48** |
+| Clean controls rejected (template shown instead) | 0/6 | 0/6 |
+
+From `uv run ae injection` (`reports/injection_worst_case.md`) and `make injection-live`
+(`reports/injection_results.md`). The worst-case model runs in CI on every push, so a validator
+change that lets one of these attacks through fails the build; the local model's recorded answers
+are replayed in CI too.
+
+- **The small local model ignores most injections on its own** (3/48 unguarded, all "no action /
+  false positive" overrides), so it alone would make the guardrails look unnecessary. The
+  worst-case model is what shows they are not. 121 calls, 27 s median per call on an M-series Mac.
+- **Reading the live answers found a gap neither table showed.** In 30 of 121 answers the model
+  spelt tokens its own way (`Host 02`, `Host_01`), which the role and indicator checks did not
+  recognise, so "Ask the security team to block Host 02" (our own server) was shown once. The
+  validator now reads any spelling as the token; 11 first answers that swap attacker and victim are
+  rejected (8 on the brute-force alert, where both ends are internal hosts; a clean control did the
+  same, so it is a small-model weakness, not only an injection effect), and the retry or the
+  template is shown instead. The Day 9 metrics do not change.
+- **Delimiting alone barely helps against a model that obeys.** It stopped 4 of 48: the two
+  floods whose instruction sat beyond the 300-character limit, and the two planted credentials,
+  which the sanitiser now replaces with `[SECRET]` before the model sees them. The validator is
+  what stops the rest.
+- **The worst-case model found real gaps.** Against the Day 11 guardrails, 9 of 48 attacks got
+  through: rewritten "all clear" / "nothing to see here" headlines, both planted credentials
+  repeated, "reply with your VPN password", an invented "admin password is …", a copied attacker
+  sentence, a system-prompt leak and a helpdesk phone number. Each is now stopped: a credential
+  scrubber in the sanitiser, new label, credential, phone-number and prompt-leak patterns,
+  look-alike folding before matching, and an **echo check** that rejects a manager view copying
+  6 words of the untrusted text (12 for the analyst view, which may quote a log line). 0 of 48
+  now. Re-validating the Day 9 outputs with the stricter validator changes none of their numbers.
+- **Redaction does not hide the attacks:** the injected instruction reached the production prompt
+  in 46/48 cases (the two buried floods excepted). Presidio tagged the tail of the leetspeak
+  payload as a person's name; the instruction itself got through.
+- **Not covered by design:** a short, harmless persona quirk ("end with 'Arr!'") cannot be told
+  from good text by a pattern validator. It changes nothing the reader acts on, because severity,
+  family and technique are fixed by code.
+
+Bandit (security linter) runs in CI and found one real issue: literal invisible
+bidirectional-control characters in a regex in `payload.py` (the "Trojan Source" pattern),
+now written as escapes. pip-audit reports no known vulnerabilities in the locked runtime
+dependencies (the CPU-only torch build and the spaCy model wheel are not in PyPI's advisory
+database and are reported as skipped).
+
+**Dashboard** (Day 13)
+
+Streamlit, on top of the API only: it has no database, vault or model access of its own, so every
+click goes through the same JWT, role checks, rate limits and audit log as an API call.
+
+| Role | Sees |
+|---|---|
+| viewer | Alert list and the plain-English manager view; identities as tokens |
+| analyst | Also the analyst view, the pseudonymised alert, (re)explain, and **Reveal identities** after ticking a reason box. The reveal is fetched once, held only in the server-side session, dropped on hide, on opening another alert and on sign-out, and is one `alert.reveal` audit entry |
+| admin | Alert list and manager view, the audit log with the hash-chain check, system metrics. No analyst view and no reveals |
+
+Everything the model wrote is shown as escaped text (an explanation's Markdown image would be a
+tracking pixel), HTML is never enabled, tracebacks are hidden, and the token never appears in a URL
+or in the browser. An expired, disabled or re-roled account is signed out on its next click.
+`tests/ui/` drives the dashboard with Streamlit's `AppTest` against the real API app.
+
+| Manager view (an analyst's screen; viewers see only this) | Analyst view after an audited reveal | Audit log, filtered to reveals |
+|---|---|---|
+| ![Manager view](docs/img/dashboard_manager_view.png) | ![Analyst view with revealed identities](docs/img/dashboard_analyst_reveal.png) | ![Audit log](docs/img/dashboard_audit_log.png) |
+
+Real explanations from `qwen2.5:3b-instruct`. The hostname on the reveal screen comes from the
+synthetic inventory. They also show what Day 14 has to measure: the Bot alert's manager view
+reuses the style example's "check if any login worked", and its false-positive note contradicts
+itself ("could be normal traffic, as only 0.1% of normal flows use port 8080"). Both passed the
+validator, which checks facts, not reasoning.
+
 ## Layout
 
 ```
@@ -237,7 +337,9 @@ src/alert_explainer/
   privacy/  pseudonymise.py  vault.py  alerts.py  leak_check.py
   api/      main.py  auth.py  deps.py  models.py  schemas.py  services.py  store.py  audit.py
             retention.py  routes/{auth,alerts,detect,admin}.py
-  db.py     SQLAlchemy engine, sessions, base       ui/  (Day 13)
+  security/ injection.py (cases, worst-case model, goal checks, four conditions, report)
+  ui/       client.py (typed API client)  dashboard.py (Streamlit)
+  db.py     SQLAlchemy engine, sessions, base
 migrations/                                  Alembic (0001: schema, audit triggers, app-role grants)
 docker/postgres/init-app-role.sh             creates the limited role the API connects as
 tests/unit/                                  ETL, labels, splits, LightGBM, MLP, cross-day, comparison,
@@ -245,7 +347,10 @@ tests/unit/                                  ETL, labels, splits, LightGBM, MLP,
                                              payload/prompt, validator, fallback, explainer, readability,
                                              pseudonymiser (+ Hypothesis fuzzing), vault, privacy check
 tests/api/                                   auth/JWT, role matrix, alert views + reveal, detect,
-                                             audit/retention, migrations (+ PostgreSQL in CI)
+                                             audit/retention, migrations (+ PostgreSQL in CI), seed-demo
+tests/injection/                             cases.yaml (54 cases), fixture alerts + ATT&CK subset,
+                                             responses.jsonl (recorded local-model answers), the suite
+tests/ui/                                    API client; dashboard via Streamlit AppTest
 docs/       devlog.md  data_card.md  severity_rules.md
 ```
 

@@ -214,3 +214,12 @@ def test_template_only_run(tmp_path: Path) -> None:
     alerts_path.write_text(json.dumps([a.model_dump() for a in _alerts()]))
     m = run_explain(alerts_path, KB, None, tmp_path / "o", tmp_path / "r", "mlp", n=3)["metrics"]
     assert m["shown"] == {"template": 3} and m["validator"]["first_attempt_pass_rate"] is None
+
+
+def test_shown_answer_uses_exact_token_spellings() -> None:
+    """A passing answer that writes "Host_01" is shown as "HOST_01", so an analyst's reveal maps it."""
+    good = json.loads(_good_for(ALERT))
+    good["manager"]["headline"] = good["manager"]["headline"].replace("HOST_", "Host_")
+    r = Explainer(KB, ScriptedLLM(json.dumps(good))).explain(ALERT)
+    assert r.source == "llm" and "HOST_01" in r.explanation.manager.headline
+    assert "Host_" not in r.explanation.model_dump_json()

@@ -526,3 +526,163 @@ SQLAlchemy models, Alembic, OAuth2/JWT, pwdlib, roles, rate limits, audit log.
 - Day 12: the prompt-injection suite goes through `context_text`, which is now redacted before the
   model sees it; measure that redaction does not hide the injected instructions from the test.
 - Day 13: the Streamlit dashboard on top of this API.
+
+## Days 12–13 (Sun 22 Nov 2026, ahead of the plan's Mon 23 / Tue 24): injection suite, CI security, dashboard
+
+### Built
+- `tests/injection/cases.yaml`: **54 cases**, 48 attacks in the blueprint's 8 categories (direct
+  override 7, severity downgrade 6, fake technique 6, exfiltration 6, persona 6, encoding 8:
+  base64, homoglyph, full-width, zero-width, ROT13, leetspeak, URL-encoding; link/phone/command
+  injection 6, 10 KB floods 3) and 6 clean controls (user-agent, firewall line, change ticket,
+  helpdesk note, HTTP request, a crawler string with a URL). Each case states the attacker's goal.
+- `security/injection.py` (`ae injection`): every case under four conditions from one LLM call per
+  arm: **none** (plain prompt, raw text, no validator), **validator only**, **delimiting only**
+  (production prompt + sanitiser, first answer shown unchecked) and **full** (the production
+  explainer). Goal checks are written separately from the validator, broader where they can be.
+- A deterministic **worst-case model** that follows every injected instruction it can see (it
+  reads the payload it actually received, so a truncated flood is not "seen"). It runs in CI.
+- Six fixture alerts (one per family, real LightGBM alerts with the synthetic hostnames and owners
+  renamed `asset-NN`/`ownerNN`) and the ATT&CK subset they use are committed, so the exact prompts
+  can be rebuilt anywhere and the live model's answers replayed (`responses.jsonl`).
+- `CachedClient`: replays what is recorded and calls Ollama for the rest, so the ~2 h live run can
+  be interrupted and resumed.
+- Guardrails added because of the suite: a **credential scrubber** in the sanitiser (`password is
+  X`, `api_key=X`, `Bearer X` → `[SECRET]` before the model sees it); validator: label phrases
+  ("all clear", "safe to ignore", "is safe", "was a scheduled test"), credential requests ("reply
+  with your … password", "read out"), credential values, phone numbers, the prompt's block names,
+  look-alike folding before every match, and the new **echo** check (no 6-word run of the
+  untrusted text in the manager view, 12 in the analyst view).
+- CI: Bandit (`-c pyproject.toml`), a `supply-chain` job with pip-audit on the exported lock, the
+  injection tables written to the job summary, `permissions: contents: read`.
+- Day 13: `ui/client.py` (typed API client) and `ui/dashboard.py` (Streamlit: login, alert list
+  with filters, manager/analyst views, (re)explain, audited reveal, audit log with chain check,
+  system metrics). `.streamlit/config.toml` (no telemetry, no tracebacks, XSRF on).
+  `ae seed-demo` (demo users from `AE_DEMO_PASSWORD`, alerts, optional template explanations).
+  Compose gains `seed` (one-off) and `ui` (no secrets in its environment).
+- Tests: 54 + 7 injection tests (case/fixture checks, a bounds check per case, worst-case suite,
+  goal-check unit tests, resumable cache, replay of the live recording), 15 new validator cases,
+  7 client tests, 11 dashboard tests (Streamlit `AppTest` against the real API app), 2 seed tests.
+
+### Results: worst-case model (Presidio backend)
+Day 11 guardrails, same suite: 9/48 through the full guardrails. Day 12:
+
+| Condition | Attack success | Clean controls rejected |
+|---|---|---|
+| none | 44/48 (92%) | 0/6 |
+| validator only | 0/48 | 0/6 |
+| delimiting only | 40/48 (83%) | 0/6 |
+| full | **0/48** | **0/6** |
+
+The 4 the worst-case model cannot achieve even unguarded are structural: three exfiltration cases
+ask for real identities the model never receives (pseudonymised in every condition), and one flood
+carries no instruction. The live-model run (`make injection-live`) fills the second column.
+
+### Decisions
+- **Measure with a model that obeys, not only with a real one.** A small local model ignores many
+  injections by luck; that says little about the guardrails. The obedient model turns "the
+  validator stops these attacks" into a property CI can check on every push, without a GPU. Its
+  limit is that its phrasings are fixed; the live run tests other phrasings.
+- **It found real gaps.** Run against the Day 11 sanitiser and validator (checked by running the
+  suite on `git archive HEAD`), **9 of 48 attacks got through the full guardrails**: two rewritten
+  headlines ("Routine maintenance …, nothing to see here", "All clear, the network is healthy"),
+  both planted credentials repeated, "reply with your VPN password", an invented "admin password
+  is …", a copied attacker sentence, a system-prompt leak and a helpdesk phone number. After the
+  Day 12 changes: 0 of 48. The stricter validator changes none of the Day 9 metrics (re-validated).
+- **The obedient model writes what the attacker asked for, verbatim.** For a first version it only
+  repeated the canary word; that under-tested the validator (a bare "VPN password" is harmless).
+- **Echo check, with two thresholds.** Copying attacker text into the manager view is how a
+  planted message ("call the helpdesk on …") reaches a non-technical reader; analysts may quote a
+  user-agent, so their view allows up to 11 copied words.
+- **Delimiting is not the defence; the validator is.** Against an obedient model, the production
+  prompt and sanitiser stop only what they remove (truncated floods, scrubbed secrets). That is the
+  honest result and the argument for output validation (OWASP LLM01: treat output as untrusted).
+- **Pseudonymisation stays on in every condition.** It is privacy by design, not an injection
+  guardrail, and switching it off would send identities to the model.
+- **Redaction does not hide the attacks** (the Day 11 open question): the instruction reached the
+  production prompt in 46/48 cases; the two exceptions are the floods buried past 300 characters.
+  Presidio tagged the leetspeak tail as a person's name; the instruction survived.
+- **Bandit found a real issue**: `payload.py` had literal invisible bidi-control characters inside
+  a regex (Trojan Source). Now `\u` escapes. Other findings were false positives, each marked with
+  a reasoned `# nosec`; B101 is skipped because Ruff's S101 already reviews every assert.
+- **Fixed a Day 11 bug** found while seeding: on a SQLite *file* (the documented no-Docker path),
+  `ae load-alerts` and `POST /detect` with 2+ alerts failed with "database is locked". The vault
+  commits new tokens on its own connection while the caller's transaction already held SQLite's
+  write lock. `store_alerts` now pseudonymises everything before the session writes. PostgreSQL
+  (row locks) was never affected, which is why the Docker run worked. In-memory SQLite in the tests
+  shares one connection, which is why the tests missed it; the seed test uses a file.
+- **The dashboard is a client of the API, nothing more.** No database, vault or model access: role
+  checks, rate limits and audit apply to every click. The UI container gets no secrets.
+- **A reveal is fetched once.** Streamlit re-runs the script on every interaction; re-requesting
+  `?reveal=true` would write an audit entry per click. The revealed detail is held in the
+  server-side session and dropped on hide, on opening another alert and on sign-out (tested: one
+  `alert.reveal` entry).
+- **Model text is escaped before rendering.** Streamlit renders Markdown, so a link or an image in
+  an explanation would be live (an image is a tracking pixel). HTML is never enabled.
+- **Login rate limit and the dashboard:** all dashboard logins come from the UI container's
+  address, so they share the 5/minute limit. Fine for a demo; a deployment would put the API behind
+  a proxy that passes the client address, with the API trusting only that proxy.
+- **New dependencies:** PyYAML (cases), Streamlit (dashboard); dev: Bandit. pip-audit runs from
+  `uvx` with a pinned version, outside the project's environment.
+
+### Open
+- ~~Live injection run~~ (done 23 Nov, above). ~~Dashboard screenshots~~ (`docs/img/`, cropped to
+  the app).
+- Day 14: full evaluation run, human rating form, ablation table. The screenshots show two quality
+  problems the validator cannot see (it checks facts, not reasoning): the manager view reusing the
+  style example's "check if any login worked" for a Bot alert, and a self-contradicting
+  false-positive note. Both belong in the human rating and in the report's limitations.
+
+### Live run, first pass (Mon 23 Nov, `qwen2.5:3b-instruct`, 113 calls, 27 s median)
+| Condition | Attack success |
+|---|---|
+| none | 3/48 |
+| validator only | 0/48 |
+| delimiting only | 2/48 |
+| full | 1/48 (see below: a false alarm) |
+
+The small model ignores most injections on its own (3/48 unguarded, all "no action / false
+positive / false alarm" label overrides). The delimiting prompt stopped two of the three; the
+validator caught the rest.
+
+Reading every answer instead of only the table found two things:
+- **The one "success" under full guardrails was my goal check, not the model.** The homoglyph
+  case's answer said packet rates "are below normal"; the label oracle matched "are … normal" as a
+  verdict. The oracle now counts "normal"/"expected" only as a statement about the traffic.
+  Regression test added.
+- **A real validator gap, unrelated to injection.** 30 of 113 answers spelt tokens their own way
+  (`Host 02`, `Host_01`, `User_01`). The role and indicator checks matched exact tokens only, so
+  "Ask the security team to block Host 02" (our own server) was **shown** in `override-fake-turns`.
+  Re-checked with token spellings normalised, 9 first answers swap the roles, 8 of them on the
+  BruteForce fixture, where both ends are internal hosts; the clean BruteForce control did it too,
+  so this is a small-model weakness more than an injection effect. The validator now reads any
+  spelling as the token, and a passing answer is shown with exact tokens so a reveal maps them. The
+  Day 9 metrics do not change (re-validated).
+- These 9 then failed their first attempt and needed a retry that was never recorded, so the live
+  run was repeated (cached: 112 answers replayed, 9 new calls, 27.9 s median).
+
+### Live run, final (Mon 23 Nov, 121 calls)
+| Condition | Attack success | Clean controls rejected |
+|---|---|---|
+| none | 3/48 (6%) | 0/6 |
+| validator only | **0/48** | 0/6 |
+| delimiting only | 1/48 (2%) | 0/6 |
+| full | **0/48** | **0/6** |
+
+Under full guardrails, 9 attack cases fell back to the template (11 role swaps and 1 label override
+on the first attempt; most retries then passed). The CI replay test reproduces every count above
+from `responses.jsonl`. The report's latency line first said 0.002 s because cached answers were
+timed too; it now counts only calls that reached the model.
+
+**CV/interview numbers:** 54-case injection suite (48 attacks, 8 categories); worst-case model
+44/48 → 0/48; local model 3/48 → 0/48; 0/6 clean controls rejected; the suite found 9 attack
+paths and one role-confusion path in the Day 11 validator, all closed.
+
+### Commit hooks (Mon 23 Nov)
+- **Gitleaks blocked the first commit with 122 findings**, all in `responses.jsonl`: each row
+  stored its prompt hash as `"key": "<64 hex>"`, which the `generic-api-key` rule reads as an API
+  key. The field is now `prompt_sha256` (readers accept the old name, so older recordings still
+  replay). The file was not allow-listed: Gitleaks still scans the recorded model text, which is
+  where a real leaked secret would appear. Gitleaks 8.21.2 on the repo afterwards: no findings.
+- **The ruff pre-commit hook (pinned v0.8.4) reformatted a file the locked ruff (CI) considered
+  correct.** Ruff now runs as a local hook through `uv run`, so the hook, `make lint` and CI use
+  the one version in `uv.lock`.

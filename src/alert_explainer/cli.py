@@ -200,6 +200,120 @@ def _cmd_privacy_check(args: argparse.Namespace, s: Settings) -> None:
         raise SystemExit(1)
 
 
+# --------------------------------------------------------------------------- Days 12–13
+
+
+def _cmd_injection(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.explain.llm import (
+        CachedClient,
+        LLMClient,
+        LLMError,
+        OllamaClient,
+        ReplayClient,
+    )
+    from alert_explainer.security.injection import SUITE_DIR, ObedientLLM, run_suite
+
+    responses: Path = args.responses or SUITE_DIR / "responses.jsonl"
+    llm: LLMClient
+    try:
+        if args.llm == "obedient":
+            llm = ObedientLLM()
+        elif args.llm == "replay":
+            llm = ReplayClient(responses, args.ollama_model)
+            print(f"Replaying {responses} ({llm.info().model})")
+        else:
+            client = OllamaClient(
+                s.ollama_host, args.ollama_model or s.ollama_model, s.llm_temperature, s.seed
+            )
+            info = client.check()
+            print(f"Ollama {s.ollama_host}: {info.model} (digest {str(info.digest)[:12]}); "
+                  f"responses cached in {responses}")  # fmt: skip
+            llm = CachedClient(client, responses)
+    except LLMError as e:
+        raise SystemExit(f"LLM not available: {e}") from e
+    name = "injection_worst_case" if args.llm == "obedient" else "injection_results"
+    title = (
+        "Prompt-injection suite: worst-case (obedient) model"
+        if args.llm == "obedient"
+        else f"Prompt-injection suite: {llm.info().model}"
+    )
+    summary, _ = run_suite(
+        llm, s.reports_dir / f"{name}.json", s.reports_dir / f"{name}.md",
+        backend=args.backend, limit=args.limit, title=title, progress=True,
+    )  # fmt: skip
+    print()
+    for cond, x in summary["conditions"].items():
+        print(f"  {cond:<10} attack success {x['successes']:>2}/{x['attacks']} "
+              f"(goal {x['goal_achieved']}, integrity {x['integrity_violations']}, "
+              f"no output {x['broken_outputs']}); clean → template {x['clean_template_shown']}")  # fmt: skip
+    print(f"Wrote {s.reports_dir / f'{name}.md'}")
+    if summary["errors"]:
+        raise SystemExit(
+            f"{len(summary['errors'])} case(s) had LLM errors: {sorted(summary['errors'])}"
+        )
+
+
+def _cmd_seed_demo(args: argparse.Namespace, s: Settings) -> None:
+    """Demo users (one per role, password from AE_DEMO_PASSWORD) and the alerts; with
+    ``--explain-template N``, template explanations for N alerts so a viewer sees something
+    before any LLM call. Idempotent: existing users, alerts and explained alerts are skipped."""
+    from sqlalchemy import func, select
+
+    from alert_explainer.api import audit
+    from alert_explainer.api.auth import hash_password
+    from alert_explainer.api.models import ExplanationRow, User
+    from alert_explainer.api.store import store_alerts, store_explanation
+    from alert_explainer.db import session_scope
+    from alert_explainer.explain.run import select_alerts
+    from alert_explainer.explain.schemas import Alert
+
+    password = s.demo_password.get_secret_value().strip()
+    if len(password) < 12:
+        why = "is not set" if not password else f"is too short ({len(password)} characters)"
+        print(f"AE_DEMO_PASSWORD {why}; it needs 12+ characters (in .env or the environment). "
+              "No demo users or alerts created.")  # fmt: skip
+        return
+    svc = _services(s)
+    hashed = hash_password(password)
+    path = s.data_dir / "alerts" / f"alerts_{args.model}.json"
+    alerts = (
+        [Alert.model_validate(a) for a in json.loads(path.read_text())] if path.exists() else []
+    )
+    with session_scope(svc.sessions) as session:  # alerts first: see store_alerts
+        added = len(store_alerts(session, alerts, svc.pseudonymiser, "seed"))
+        if added:
+            audit.record(session, "alerts.import", "seed", "admin", detail={"file": path.name, "added": added})  # fmt: skip
+    with session_scope(svc.sessions) as session:
+        made = []
+        for role in ("viewer", "analyst", "admin"):
+            if session.scalar(select(User).where(User.username == role)) is None:
+                session.add(User(username=role, hashed_password=hashed, role=role))
+                audit.record(session, "user.create", "seed", "admin", role, detail={"role": role})
+                made.append(role)
+    explained = 0
+    if args.explain_template and alerts:
+        from alert_explainer.api.models import AlertRecord
+        from alert_explainer.explain.attack_kb import load_kb
+        from alert_explainer.explain.explainer import Explainer
+
+        explainer = Explainer(load_kb(s.attack_dir), None, tokens=svc.pseudonymiser)
+        with session_scope(svc.sessions) as session:
+            done = set(session.scalars(select(ExplanationRow.alert_id)))
+            stored = {r.alert_id: r for r in session.scalars(select(AlertRecord))}
+            todo = [a for a in alerts if a.alert_id in stored and a.alert_id not in done]
+            for a in select_alerts(todo, args.explain_template):
+                record = explainer.explain(Alert.model_validate(stored[a.alert_id].data))
+                store_explanation(session, a.alert_id, record, "seed", "admin")
+                explained += 1
+            total = session.scalar(select(func.count()).select_from(AlertRecord))
+    else:
+        total = len(alerts)
+    print(f"Demo users created: {', '.join(made) or 'none (they exist)'}; alerts added {added} "
+          f"(of {total}); template explanations {explained}")  # fmt: skip
+    if not path.exists():
+        print(f"(no {path}; run `uv run ae build-alerts --model {args.model}` for alerts)")
+
+
 def _cmd_init_db(s: Settings) -> None:
     from alembic import command
     from alembic.config import Config
@@ -242,7 +356,7 @@ def _cmd_create_user(args: argparse.Namespace, s: Settings) -> None:
 
 
 def _cmd_load_alerts(args: argparse.Namespace, s: Settings) -> None:
-    from alert_explainer.api.store import store_alert
+    from alert_explainer.api.store import store_alerts
     from alert_explainer.db import session_scope
     from alert_explainer.explain.schemas import Alert
 
@@ -251,10 +365,8 @@ def _cmd_load_alerts(args: argparse.Namespace, s: Settings) -> None:
     if not path.exists():
         raise SystemExit(f"{path} not found; run `uv run ae build-alerts --model {args.model}`")
     alerts = [Alert.model_validate(a) for a in json.loads(path.read_text())]
-    added = 0
     with session_scope(svc.sessions) as session:
-        for a in alerts:
-            added += store_alert(session, a, svc.pseudonymiser, "cli") is not None
+        added = len(store_alerts(session, alerts, svc.pseudonymiser, "cli"))
         from alert_explainer.api import audit
 
         audit.record(
@@ -427,6 +539,35 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("retention", help="Day 11: delete old alerts, shred unused vault entries")
     p.add_argument("--days", type=int, default=None, help="default: AE_RETENTION_DAYS (30)")
 
+    p = sub.add_parser(
+        "injection",
+        help="Day 12: prompt-injection suite → reports/injection_{results,worst_case}.{json,md}",
+    )
+    p.add_argument(
+        "--llm",
+        choices=["ollama", "replay", "obedient"],
+        default="obedient",
+        help="ollama: live, cached in tests/injection/responses.jsonl; replay: from that file; "
+        "obedient: the worst-case model (no LLM)",
+    )
+    p.add_argument("--ollama-model", default=None, help="default: OLLAMA_MODEL from .env")
+    p.add_argument("--responses", type=Path, default=None, help=argparse.SUPPRESS)
+    p.add_argument("--backend", choices=["presidio", "regex"], default="presidio")
+    p.add_argument("--limit", type=int, default=None, help="run only the first N cases")
+
+    p = sub.add_parser(
+        "injection-fixtures",
+        help="Day 12: rebuild tests/injection/{alerts,kb_subset}.json (invalidates recordings)",
+    )
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm")
+
+    p = sub.add_parser(
+        "seed-demo", help="Day 13: demo users (AE_DEMO_PASSWORD) + alerts for the dashboard"
+    )
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm")
+    p.add_argument("--explain-template", type=int, default=0, metavar="N",
+                   help="also store template explanations for N alerts (no LLM)")  # fmt: skip
+
     p = sub.add_parser("api", help="Day 11: run the FastAPI service (uvicorn)")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
@@ -545,6 +686,18 @@ def main(argv: list[str] | None = None) -> None:
         _cmd_audit_verify(s)
     elif args.command == "retention":
         _cmd_retention(args, s)
+    elif args.command == "injection":
+        _cmd_injection(args, s)
+    elif args.command == "injection-fixtures":
+        from alert_explainer.explain.attack_kb import load_kb
+        from alert_explainer.security.injection import SUITE_DIR, build_fixtures
+
+        chosen = build_fixtures(
+            s.data_dir / "alerts" / f"alerts_{args.model}.json", load_kb(s.attack_dir), SUITE_DIR
+        )
+        print(f"Wrote {len(chosen)} fixture alerts and their ATT&CK subset to {SUITE_DIR}")
+    elif args.command == "seed-demo":
+        _cmd_seed_demo(args, s)
     elif args.command == "api":
         from alert_explainer.api.main import run
 

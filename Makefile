@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-postgres db-up db-down migrate api up privacy-check load-alerts audit-verify retention etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations
+.PHONY: injection injection-live injection-replay security ui seed-demo setup lint format test test-postgres db-up db-down migrate api up privacy-check load-alerts audit-verify retention etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations
 
 setup:            ## install deps and git hooks
 	uv sync
@@ -101,3 +101,24 @@ explain-template: ## Day 9: same alerts, template only (no LLM) - the fallback b
 
 eval-explanations: ## Day 9: re-validate stored outputs -> reports/explanation_metrics_lgbm.*
 	uv run ae eval-explanations --model lgbm
+
+injection:        ## Day 12: worst-case (obedient) model, no LLM -> reports/injection_worst_case.*
+	uv run ae injection --llm obedient
+
+injection-live:   ## Day 12: the local model (~2 h, resumable) -> reports/injection_results.*
+	uv run ae injection --llm ollama
+
+injection-replay: ## Day 12: re-run from tests/injection/responses.jsonl (what CI does)
+	uv run ae injection --llm replay
+
+security:         ## Day 12: Bandit + pip-audit, as in CI
+	uv run bandit -c pyproject.toml -r src -q
+	uv export --locked --no-dev --no-emit-project --no-hashes --format requirements-txt -q \
+	  | grep -v '^en-core-web-sm @' > .audit-requirements.txt
+	uvx pip-audit==2.10.1 -r .audit-requirements.txt --no-deps --disable-pip --progress-spinner off
+
+seed-demo:        ## Day 13: demo users (AE_DEMO_PASSWORD) + the LightGBM alerts
+	uv run ae seed-demo
+
+ui:               ## Day 13: the dashboard on http://localhost:8501 (needs `make api`)
+	uv run streamlit run src/alert_explainer/ui/dashboard.py

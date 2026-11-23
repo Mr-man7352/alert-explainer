@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     explain_wait_seconds: float = 2.0  # wait for the single LLM slot, then answer 503
     api_docs: bool = True  # /docs and /openapi.json; switch off outside development
     detector: Literal["lgbm", "mlp"] = "lgbm"
+    # Day 13: password for the `ae seed-demo` users. Read from .env like the other secrets.
+    demo_password: SecretStr = Field(
+        default=SecretStr(""), validation_alias=AliasChoices("AE_DEMO_PASSWORD", "DEMO_PASSWORD")
+    )
     api_embedder: Literal["minilm", "tfidf", "none"] = "minilm"  # ATT&CK fallback retrieval
 
     @property

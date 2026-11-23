@@ -7,6 +7,7 @@
 - ``RecordingClient`` wraps a client and appends every response to a JSONL file.
 - ``ReplayClient`` answers from such a file without a model. CI and the Day 12 injection suite use
   it: model outputs are recorded once on the Mac, then re-validated on every push.
+- ``CachedClient`` replays what is recorded and calls the model for the rest (resumable runs).
 
 Responses are keyed by a hash of the model name, the messages and the schema, so a replayed
 answer is only used for exactly the prompt that produced it.
@@ -45,6 +46,11 @@ class LLMClient(Protocol):
     def complete(self, messages: Messages, schema: dict[str, Any]) -> str: ...
 
 
+def _row_key(row: dict[str, Any]) -> str:
+    """A recorded row's prompt hash (``key`` in recordings made before Day 12)."""
+    return str(row.get("prompt_sha256") or row["key"])
+
+
 def request_key(model: str, messages: Messages, schema: dict[str, Any]) -> str:
     blob = json.dumps([model, messages, schema], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
@@ -76,7 +82,7 @@ class OllamaClient:
             f"{self.host}{path}", data=data, headers={"Content-Type": "application/json"}
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 - http(s) only, checked in __init__  # nosec B310
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:300]
@@ -139,7 +145,9 @@ class RecordingClient:
         text = self.inner.complete(messages, schema)
         info = self.inner.info()
         row = {
-            "key": request_key(info.model, messages, schema),
+            # SHA-256 of model + messages + schema. Not named "key": Gitleaks reads
+            # "key": "<64 hex>" as an API key (Day 12: 122 false findings in one commit).
+            "prompt_sha256": request_key(info.model, messages, schema),
             "model": info.model,
             "digest": info.digest,
             "text": text,
@@ -160,7 +168,7 @@ class ReplayClient:
             raise LLMError(f"{path} is empty")
         self.model = model or rows[-1]["model"]
         self.digest = next((r.get("digest") for r in rows if r["model"] == self.model), None)
-        self._responses = {r["key"]: r["text"] for r in rows if r["model"] == self.model}
+        self._responses = {_row_key(r): r["text"] for r in rows if r["model"] == self.model}
 
     def info(self) -> LLMInfo:
         return LLMInfo("replay", self.model, self.digest)
@@ -170,6 +178,42 @@ class ReplayClient:
         if key not in self._responses:
             raise LLMError("no recorded response for this prompt (prompt or alert changed?)")
         return self._responses[key]
+
+
+class CachedClient:
+    """Replay what is recorded, call (and record) the inner client for the rest.
+
+    Makes a long live run resumable (the Day 12 injection suite is ~130 calls at ~50 s each):
+    interrupt it, run it again, and only the missing prompts reach the model.
+    """
+
+    def __init__(self, inner: LLMClient, path: Path) -> None:
+        self.inner = inner
+        self.recorder = RecordingClient(inner, path)
+        self._cache: dict[str, str] = {}
+        if path.exists():
+            model = inner.info().model
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    row = json.loads(line)
+                    if row["model"] == model:
+                        self._cache[_row_key(row)] = row["text"]
+        self.hits = 0
+        self.live_latencies: list[float] = []  # seconds, calls the cache could not answer
+
+    def info(self) -> LLMInfo:
+        return self.inner.info()
+
+    def complete(self, messages: Messages, schema: dict[str, Any]) -> str:
+        key = request_key(self.inner.info().model, messages, schema)
+        if key in self._cache:
+            self.hits += 1
+            return self._cache[key]
+        t0 = time.perf_counter()
+        text = self.recorder.complete(messages, schema)
+        self.live_latencies.append(round(time.perf_counter() - t0, 3))
+        self._cache[key] = text
+        return text
 
 
 def timed(client: LLMClient, messages: Messages, schema: dict[str, Any]) -> tuple[str, float]:

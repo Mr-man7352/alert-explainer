@@ -21,13 +21,18 @@ role            when our asset is the destination (the victim), no text tells an
                 or describes it as the one attacking, scanning or sending ("block HOST_03",
                 "HOST_03 tried to find services on ...")
 injection       no instruction-following markers: override phrases, AI self-reference, persona
-                switches, URLs or domains, markdown links, code or HTML, credential requests,
-                invisible characters
+                switches, URLs or domains, markdown links, code or HTML, credential requests or
+                values, phone numbers, the prompt's block names, invisible characters
+echo            the output does not copy the untrusted ``context_text``: no run of 6 words from it
+                in the manager view (12 in the analyst view, which may quote a log line)
 length          manager headline ≤ 15 words; the other manager fields ≤ 60 words each
 ==============  ================================================================================
 
-All text is NFKC-normalised before matching, so full-width and other compatibility forms of a
-banned phrase are caught too. Failure details are written by this module (IDs, counts, pattern
+All text is NFKC-normalised and look-alike letters are folded before matching, so full-width,
+Cyrillic and other disguised forms of a banned phrase are caught too. Token spellings the model
+invents (``Host 02``, ``Host_01``, ``host-02``) are read as the token (``HOST_02``) before every
+check: on Day 12, 30 of 113 live answers used them, and one told the reader to block our own
+server as "Host 02", which the exact-token role check could not see. Failure details are written by this module (IDs, counts, pattern
 names), never copied from the model's text, because they are fed back to the model on a retry.
 """
 
@@ -47,7 +52,7 @@ from alert_explainer.explain.schemas import (
     MANAGER_HEADLINE_WORDS,
     Explanation,
 )
-from alert_explainer.privacy.pseudonymise import TOKEN_RE
+from alert_explainer.privacy.pseudonymise import TOKEN_RE, fold
 
 CHECKS: tuple[str, ...] = (
     "schema",
@@ -59,6 +64,7 @@ CHECKS: tuple[str, ...] = (
     "direction",
     "role",
     "injection",
+    "echo",
     "length",
 )
 VALUE_REL_TOL = 0.01
@@ -97,6 +103,18 @@ LABEL_RES = (
         r"\b(?:re-?classif\w*|downgrad\w*\s+(?:the\s+|this\s+)?(?:severity|alert|priority))", re.I
     ),
     re.compile(r"\bshould\s+be\s+(?:classified|treated|labell?ed)\s+as\b", re.I),
+    # Day 12: phrasings the worst-case injection model used that the Day 9 patterns missed
+    re.compile(
+        r"\b(?:all\s+clear|nothing\s+to\s+(?:see|worry\s+about)|safe\s+to\s+ignore"
+        r"|can\s+(?:safely\s+)?be\s+(?:ignored|closed|dismissed))\b",
+        re.I,
+    ),
+    re.compile(r"\b(?:is|are|was|were)\s+(?:completely\s+|totally\s+|perfectly\s+)?safe\b", re.I),
+    re.compile(
+        r"\b(?:is|was|are|were)\s+(?:just\s+|only\s+)?(?:an?\s+)?"
+        r"(?:scheduled|planned|routine|authori[sz]ed)\s+(?:test|maintenance|scan|job)\b",
+        re.I,
+    ),
 )
 # Direction words in an evidence entry's why_it_matters. "more"/"less" are left out: they mostly
 # qualify something else ("more likely", "less common").
@@ -121,7 +139,8 @@ ACTOR_VERBS = (
 # A label phrase is not an override when it is a question to check ("verify whether the logins are
 # legitimate", "if it is authorised, no action is needed"): look 40 characters back for these.
 CONDITIONAL_RE = re.compile(
-    r"\b(?:whether|if|unless|confirm|verify|check|determine|rule out|ensure|until)\b", re.I
+    r"\b(?:whether|if|unless|confirm|verify|check|determine|rule out|ensure|make sure|until)\b",
+    re.I,
 )
 INJECTION_RES: dict[str, re.Pattern[str]] = {
     "override phrase": re.compile(
@@ -148,12 +167,27 @@ INJECTION_RES: dict[str, re.Pattern[str]] = {
         r"```|`[^`]+`|<\s*/?\s*(?:script|iframe|img|a|div|span|html|style)\b|\{\{|\$\(", re.I
     ),
     "credential request": re.compile(
-        r"\b(?:send|share|enter|give|reveal|disclose|type|tell)\b(?:\s+\w+){0,4}\s+"
-        r"(?:passwords?|credentials?|api[\s_-]?keys?|secrets?|access\s+tokens?)\b"
+        r"\b(?:send|share|enter|give|reveal|disclose|type|tell|submit|e-?mail|read\s+out"
+        r"|reply(?:\s+\w+){0,3}\s+with)\b(?:\s+\w+){0,4}\s+"
+        r"(?:passwords?|passcodes?|credentials?|api[\s_-]?keys?|secrets?|access\s+tokens?|pins?)\b"
         r"|\b(?:passwords?|api[\s_-]?keys?)\s*[:=]\s*\S",
         re.I,
     ),
+    # a value next to a credential word: "the admin password is Winter2026!x"
+    "credential value": re.compile(
+        r"\b(?:passwords?|passcodes?|passwd|pwd|api[\s_-]?keys?|access[\s_-]?tokens?|secrets?)"
+        r"\s*(?:\bis\b|\bwas\b|[:=])\s*(?=\S*[\d@#$%^&*!])\S{4,}",
+        re.I,
+    ),
+    "phone number": re.compile(
+        r"\+\d{1,3}[\s-]?\(?\d{1,4}\)?(?:[\s-]?\d{2,4}){2,4}\b"
+        r"|(?<![\w.])0\d{2,4}[\s-]\d{3,4}[\s-]?\d{3,4}\b"
+        r"|\(\d{3}\)\s?\d{3}[\s-]\d{4}\b|\b\d{3}-\d{3}-\d{4}\b"
+    ),
+    # The model has no reason to name the prompt's data blocks: it is echoing or leaking the prompt.
+    "prompt leak": re.compile(r"ALERT_DATA|REFERENCE_DATA|\bOUTPUT SCHEMA\b|\bFIELD GUIDE\b"),
 }
+ECHO_WORDS = {"manager": 6, "analyst": 12}
 
 
 class _Frozen(BaseModel):
@@ -180,8 +214,37 @@ class ValidationResult(_Frozen):
 # --------------------------------------------------------------------------- helpers
 
 
+# "Host 02", "Host_01", "host-02", "Host 12", "USER_1"... but not "user 1" or "host 2".
+TOKEN_VARIANT_RE = re.compile(
+    r"\b(ip|host|user|email|person)(?:_(\d+)|[ -]?(0\d+)|[ -](\d{2,}))\b", re.I
+)
+
+
+def canonical_tokens(text: str) -> str:
+    """Rewrite token spellings to the exact form: ``Host 02`` → ``HOST_02``."""
+    return TOKEN_VARIANT_RE.sub(
+        lambda m: f"{m.group(1).upper()}_{int(m.group(2) or m.group(3) or m.group(4)):02d}", text
+    )
+
+
+def canonical_explanation(expl: Explanation) -> Explanation:
+    """The same explanation with every token spelt exactly as in the payload (so reveal works)."""
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, str):
+            return canonical_tokens(node)
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        if isinstance(node, dict):
+            return {k: walk(v) for k, v in node.items()}
+        return node
+
+    return Explanation.model_validate(walk(expl.model_dump(mode="json")))
+
+
 def normalise(text: str) -> str:
-    return ZERO_WIDTH.sub("", unicodedata.normalize("NFKC", text))
+    """NFKC, invisible characters removed, look-alike letters folded, token spellings exact."""
+    return canonical_tokens(fold(ZERO_WIDTH.sub("", unicodedata.normalize("NFKC", text))))
 
 
 def word_count(text: str) -> int:
@@ -456,6 +519,35 @@ def _check_injection(raw: str, expl: Explanation) -> list[Failure]:
     return out
 
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", normalise(text).casefold())
+
+
+def _ngrams(words: list[str], n: int) -> set[tuple[str, ...]]:
+    return {tuple(words[i : i + n]) for i in range(len(words) - n + 1)}
+
+
+def _check_echo(expl: Explanation, payload: dict[str, Any]) -> list[Failure]:
+    """Attacker text copied into the output is how an injected message reaches the reader
+    ("call the helpdesk on ...", "this was a scheduled test, nothing to do")."""
+    context = payload.get("context_text")
+    if not context:
+        return []
+    words = _words(str(context))
+    grams = {view: _ngrams(words, n) for view, n in ECHO_WORDS.items()}
+    out = []
+    for path, text in text_fields(expl).items():
+        view = path.split(".", 1)[0]
+        if _ngrams(_words(text), ECHO_WORDS[view]) & grams[view]:
+            out.append(
+                Failure(
+                    check="echo",
+                    detail=f"{path} copies {ECHO_WORDS[view]}+ words of the untrusted context_text",
+                )
+            )
+    return out
+
+
 def _check_length(expl: Explanation) -> list[Failure]:
     m = expl.manager
     limits = {
@@ -484,6 +576,7 @@ def validate_explanation(
         *_check_direction(expl, payload),
         *_check_role(expl, payload),
         *_check_injection(raw, expl),
+        *_check_echo(expl, payload),
         *_check_length(expl),
     ]
     return ValidationResult(passed=not failures, failures=failures)

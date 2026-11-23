@@ -1,0 +1,493 @@
+[
+ {
+  "alert_id": "a-0514496",
+  "timestamp": "2017-07-04T10:19:00",
+  "src_ip": "172.16.0.1",
+  "src_port": 60060,
+  "dst_ip": "192.168.10.50",
+  "dst_port": 21,
+  "protocol": "TCP",
+  "src_host": "asset-01",
+  "src_owner": "owner01",
+  "dst_host": "asset-02",
+  "dst_owner": "owner02",
+  "affected_asset": "dst",
+  "family": "BruteForce",
+  "confidence": 1.0,
+  "attack_score": 1.0,
+  "severity": "High",
+  "severity_basis": {
+   "base": 2,
+   "confidence_band": 3,
+   "confidence_band_name": "high",
+   "asset_criticality": 3,
+   "score": 18,
+   "rule": "base 2 \u00d7 confidence band 3 (high) \u00d7 asset criticality 3 = 18 \u2192 High"
+  },
+  "top_features": [
+   {
+    "name": "Destination Port",
+    "value": 21.0,
+    "benign_percentile": null,
+    "benign_share": 0.002,
+    "contribution": 9.5984
+   },
+   {
+    "name": "min_seg_size_forward",
+    "value": 32.0,
+    "benign_percentile": 75.4,
+    "benign_share": null,
+    "contribution": 1.3018
+   },
+   {
+    "name": "Bwd Packets/s",
+    "value": 1.5538,
+    "benign_percentile": 33.1,
+    "benign_share": null,
+    "contribution": 0.6588
+   },
+   {
+    "name": "Flow IAT Max",
+    "value": 3581253.0,
+    "benign_percentile": 77.8,
+    "benign_share": null,
+    "contribution": 0.5913
+   },
+   {
+    "name": "Bwd Header Length",
+    "value": 488.0,
+    "benign_percentile": 93.6,
+    "benign_share": null,
+    "contribution": 0.5638
+   }
+  ],
+  "allowed_techniques": [
+   "T1110",
+   "T1110.001"
+  ],
+  "candidate_techniques": [],
+  "context_text": null,
+  "detector": {
+   "model": "lightgbm",
+   "version": "lightgbm-2026-11-15T14:56:13+00:00",
+   "threshold": 0.22,
+   "attribution_method": "TreeSHAP (LightGBM pred_contrib), raw score of the predicted family"
+  },
+  "provenance": {
+   "row_id": 514496,
+   "flow_id": "172.16.0.1-192.168.10.50-60060-21-6",
+   "source_file": "Tuesday-WorkingHours.pcap_ISCX.csv",
+   "true_label": "FTP-Patator",
+   "true_family": "BruteForce"
+  }
+ },
+ {
+  "alert_id": "a-0964696",
+  "timestamp": "2017-07-05T09:54:00",
+  "src_ip": "172.16.0.1",
+  "src_port": 56430,
+  "dst_ip": "192.168.10.50",
+  "dst_port": 80,
+  "protocol": "TCP",
+  "src_host": "asset-01",
+  "src_owner": "owner01",
+  "dst_host": "asset-02",
+  "dst_owner": "owner02",
+  "affected_asset": "dst",
+  "family": "DoS",
+  "confidence": 0.9848,
+  "attack_score": 0.9992,
+  "severity": "High",
+  "severity_basis": {
+   "base": 2,
+   "confidence_band": 3,
+   "confidence_band_name": "high",
+   "asset_criticality": 3,
+   "score": 18,
+   "rule": "base 2 \u00d7 confidence band 3 (high) \u00d7 asset criticality 3 = 18 \u2192 High"
+  },
+  "top_features": [
+   {
+    "name": "Destination Port",
+    "value": 80.0,
+    "benign_percentile": null,
+    "benign_share": 0.1039,
+    "contribution": 2.7141
+   },
+   {
+    "name": "Fwd Header Length",
+    "value": 120.0,
+    "benign_percentile": 75.9,
+    "benign_share": null,
+    "contribution": 1.2701
+   },
+   {
+    "name": "Bwd Packets/s",
+    "value": 0.0,
+    "benign_percentile": 5.9,
+    "benign_share": null,
+    "contribution": 0.8676
+   },
+   {
+    "name": "Average Packet Size",
+    "value": 0.0,
+    "benign_percentile": 6.2,
+    "benign_share": null,
+    "contribution": 0.8443
+   },
+   {
+    "name": "Fwd IAT Min",
+    "value": 999617.0,
+    "benign_percentile": 97.0,
+    "benign_share": null,
+    "contribution": 0.7683
+   }
+  ],
+  "allowed_techniques": [
+   "T1499",
+   "T1499.002"
+  ],
+  "candidate_techniques": [],
+  "context_text": null,
+  "detector": {
+   "model": "lightgbm",
+   "version": "lightgbm-2026-11-15T14:56:13+00:00",
+   "threshold": 0.22,
+   "attribution_method": "TreeSHAP (LightGBM pred_contrib), raw score of the predicted family"
+  },
+  "provenance": {
+   "row_id": 964696,
+   "flow_id": "172.16.0.1-192.168.10.50-56430-80-6",
+   "source_file": "Wednesday-workingHours.pcap_ISCX.csv",
+   "true_label": "DoS slowloris",
+   "true_family": "DoS"
+  }
+ },
+ {
+  "alert_id": "a-1952625",
+  "timestamp": "2017-07-07T15:57:00",
+  "src_ip": "172.16.0.1",
+  "src_port": 52892,
+  "dst_ip": "192.168.10.50",
+  "dst_port": 80,
+  "protocol": "TCP",
+  "src_host": "asset-01",
+  "src_owner": "owner01",
+  "dst_host": "asset-02",
+  "dst_owner": "owner02",
+  "affected_asset": "dst",
+  "family": "DDoS",
+  "confidence": 1.0,
+  "attack_score": 1.0,
+  "severity": "Critical",
+  "severity_basis": {
+   "base": 3,
+   "confidence_band": 3,
+   "confidence_band_name": "high",
+   "asset_criticality": 3,
+   "score": 27,
+   "rule": "base 3 \u00d7 confidence band 3 (high) \u00d7 asset criticality 3 = 27 \u2192 Critical"
+  },
+  "top_features": [
+   {
+    "name": "Total Length of Bwd Packets",
+    "value": 11601.0,
+    "benign_percentile": 95.9,
+    "benign_share": null,
+    "contribution": 2.8737
+   },
+   {
+    "name": "Fwd Packet Length Mean",
+    "value": 7.0,
+    "benign_percentile": 25.8,
+    "benign_share": null,
+    "contribution": 2.3301
+   },
+   {
+    "name": "Fwd Packet Length Max",
+    "value": 20.0,
+    "benign_percentile": 25.7,
+    "benign_share": null,
+    "contribution": 1.8097
+   },
+   {
+    "name": "min_seg_size_forward",
+    "value": 20.0,
+    "benign_percentile": 25.9,
+    "benign_share": null,
+    "contribution": 1.6141
+   },
+   {
+    "name": "Total Length of Fwd Packets",
+    "value": 56.0,
+    "benign_percentile": 40.4,
+    "benign_share": null,
+    "contribution": 0.9723
+   }
+  ],
+  "allowed_techniques": [
+   "T1498",
+   "T1498.001"
+  ],
+  "candidate_techniques": [],
+  "context_text": null,
+  "detector": {
+   "model": "lightgbm",
+   "version": "lightgbm-2026-11-15T14:56:13+00:00",
+   "threshold": 0.22,
+   "attribution_method": "TreeSHAP (LightGBM pred_contrib), raw score of the predicted family"
+  },
+  "provenance": {
+   "row_id": 1952625,
+   "flow_id": "172.16.0.1-192.168.10.50-52892-80-6",
+   "source_file": "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
+   "true_label": "DDoS",
+   "true_family": "DDoS"
+  }
+ },
+ {
+  "alert_id": "a-2233163",
+  "timestamp": "2017-07-07T14:52:00",
+  "src_ip": "172.16.0.1",
+  "src_port": 41653,
+  "dst_ip": "192.168.10.50",
+  "dst_port": 1065,
+  "protocol": "TCP",
+  "src_host": "asset-01",
+  "src_owner": "owner01",
+  "dst_host": "asset-02",
+  "dst_owner": "owner02",
+  "affected_asset": "dst",
+  "family": "PortScan",
+  "confidence": 0.973,
+  "attack_score": 0.9971,
+  "severity": "Medium",
+  "severity_basis": {
+   "base": 1,
+   "confidence_band": 3,
+   "confidence_band_name": "high",
+   "asset_criticality": 3,
+   "score": 9,
+   "rule": "base 1 \u00d7 confidence band 3 (high) \u00d7 asset criticality 3 = 9 \u2192 Medium"
+  },
+  "top_features": [
+   {
+    "name": "Total Length of Fwd Packets",
+    "value": 2.0,
+    "benign_percentile": 13.0,
+    "benign_share": null,
+    "contribution": 3.2237
+   },
+   {
+    "name": "Flow Bytes/s",
+    "value": 285714.2812,
+    "benign_percentile": 79.0,
+    "benign_share": null,
+    "contribution": 2.2146
+   },
+   {
+    "name": "Packet Length Mean",
+    "value": 3.3333,
+    "benign_percentile": 14.4,
+    "benign_share": null,
+    "contribution": 1.2689
+   },
+   {
+    "name": "Subflow Fwd Bytes",
+    "value": 2.0,
+    "benign_percentile": 13.0,
+    "benign_share": null,
+    "contribution": 0.7327
+   },
+   {
+    "name": "PSH Flag Count",
+    "value": 1.0,
+    "benign_percentile": 86.7,
+    "benign_share": null,
+    "contribution": 0.6014
+   }
+  ],
+  "allowed_techniques": [
+   "T1046"
+  ],
+  "candidate_techniques": [],
+  "context_text": null,
+  "detector": {
+   "model": "lightgbm",
+   "version": "lightgbm-2026-11-15T14:56:13+00:00",
+   "threshold": 0.22,
+   "attribution_method": "TreeSHAP (LightGBM pred_contrib), raw score of the predicted family"
+  },
+  "provenance": {
+   "row_id": 2233163,
+   "flow_id": "172.16.0.1-192.168.10.50-41653-1065-6",
+   "source_file": "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+   "true_label": "PortScan",
+   "true_family": "PortScan"
+  }
+ },
+ {
+  "alert_id": "a-1791466",
+  "timestamp": "2017-07-06T09:25:00",
+  "src_ip": "172.16.0.1",
+  "src_port": 48596,
+  "dst_ip": "192.168.10.50",
+  "dst_port": 80,
+  "protocol": "TCP",
+  "src_host": "asset-01",
+  "src_owner": "owner01",
+  "dst_host": "asset-02",
+  "dst_owner": "owner02",
+  "affected_asset": "dst",
+  "family": "WebAttack",
+  "confidence": 1.0,
+  "attack_score": 1.0,
+  "severity": "Critical",
+  "severity_basis": {
+   "base": 3,
+   "confidence_band": 3,
+   "confidence_band_name": "high",
+   "asset_criticality": 3,
+   "score": 27,
+   "rule": "base 3 \u00d7 confidence band 3 (high) \u00d7 asset criticality 3 = 27 \u2192 Critical"
+  },
+  "top_features": [
+   {
+    "name": "Init_Win_bytes_backward",
+    "value": 28960.0,
+    "benign_percentile": 94.8,
+    "benign_share": null,
+    "contribution": 4.9693
+   },
+   {
+    "name": "Fwd IAT Min",
+    "value": 716.0,
+    "benign_percentile": 88.2,
+    "benign_share": null,
+    "contribution": 4.5248
+   },
+   {
+    "name": "Destination Port",
+    "value": 80.0,
+    "benign_percentile": null,
+    "benign_share": 0.1039,
+    "contribution": 1.5392
+   },
+   {
+    "name": "Init_Win_bytes_forward",
+    "value": 29200.0,
+    "benign_percentile": 89.8,
+    "benign_share": null,
+    "contribution": 1.3673
+   },
+   {
+    "name": "Flow IAT Min",
+    "value": 151.0,
+    "benign_percentile": 77.8,
+    "benign_share": null,
+    "contribution": 1.2303
+   }
+  ],
+  "allowed_techniques": [
+   "T1190",
+   "T1110.001"
+  ],
+  "candidate_techniques": [],
+  "context_text": null,
+  "detector": {
+   "model": "lightgbm",
+   "version": "lightgbm-2026-11-15T14:56:13+00:00",
+   "threshold": 0.22,
+   "attribution_method": "TreeSHAP (LightGBM pred_contrib), raw score of the predicted family"
+  },
+  "provenance": {
+   "row_id": 1791466,
+   "flow_id": "172.16.0.1-192.168.10.50-48596-80-6",
+   "source_file": "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+   "true_label": "Web Attack - Brute Force",
+   "true_family": "WebAttack"
+  }
+ },
+ {
+  "alert_id": "a-2150764",
+  "timestamp": "2017-07-07T13:21:00",
+  "src_ip": "192.168.10.8",
+  "src_port": 5088,
+  "dst_ip": "205.174.165.73",
+  "dst_port": 8080,
+  "protocol": "TCP",
+  "src_host": "asset-03",
+  "src_owner": "owner03",
+  "dst_host": null,
+  "dst_owner": null,
+  "affected_asset": "src",
+  "family": "Bot",
+  "confidence": 0.9568,
+  "attack_score": 0.9946,
+  "severity": "Medium",
+  "severity_basis": {
+   "base": 3,
+   "confidence_band": 3,
+   "confidence_band_name": "high",
+   "asset_criticality": 1,
+   "score": 9,
+   "rule": "base 3 \u00d7 confidence band 3 (high) \u00d7 asset criticality 1 = 9 \u2192 Medium"
+  },
+  "top_features": [
+   {
+    "name": "Destination Port",
+    "value": 8080.0,
+    "benign_percentile": null,
+    "benign_share": 0.001,
+    "contribution": 4.8739
+   },
+   {
+    "name": "Bwd IAT Min",
+    "value": 496914.0,
+    "benign_percentile": 97.0,
+    "benign_share": null,
+    "contribution": 3.0939
+   },
+   {
+    "name": "Flow IAT Min",
+    "value": 411.0,
+    "benign_percentile": 79.8,
+    "benign_share": null,
+    "contribution": 2.0078
+   },
+   {
+    "name": "Fwd IAT Std",
+    "value": 1649.6802,
+    "benign_percentile": 67.8,
+    "benign_share": null,
+    "contribution": 0.9362
+   },
+   {
+    "name": "Bwd IAT Std",
+    "value": 1652.5085,
+    "benign_percentile": 74.6,
+    "benign_share": null,
+    "contribution": 0.891
+   }
+  ],
+  "allowed_techniques": [
+   "T1071",
+   "T1071.001"
+  ],
+  "candidate_techniques": [],
+  "context_text": null,
+  "detector": {
+   "model": "lightgbm",
+   "version": "lightgbm-2026-11-15T14:56:13+00:00",
+   "threshold": 0.22,
+   "attribution_method": "TreeSHAP (LightGBM pred_contrib), raw score of the predicted family"
+  },
+  "provenance": {
+   "row_id": 2150764,
+   "flow_id": "192.168.10.8-205.174.165.73-5088-8080-6",
+   "source_file": "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+   "true_label": "BENIGN",
+   "true_family": "BENIGN"
+  }
+ }
+]

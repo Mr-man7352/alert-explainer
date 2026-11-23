@@ -32,7 +32,7 @@ from alert_explainer.api.deps import (
 )
 from alert_explainer.api.schemas import DetectRequest, DetectResponse
 from alert_explainer.api.services import Services, ServiceUnavailable
-from alert_explainer.api.store import next_api_row_id, store_alert
+from alert_explainer.api.store import next_api_row_id, store_alerts
 
 router = APIRouter(tags=["detect"])
 OPTIONAL_META = ("Flow ID", "Source Port", "Timestamp")
@@ -90,8 +90,8 @@ def _run(
     t0 = time.perf_counter()
     df = pl.DataFrame(clean, infer_schema_length=None)
     alerts = detection.detect(df)
-    stored = [store_alert(session, a, svc.pseudonymiser, user.username) for a in alerts]
-    ids = [r.alert_id for r in stored if r is not None]
+    stored = store_alerts(session, alerts, svc.pseudonymiser, user.username)
+    ids = [r.alert_id for r in stored]
     latency = round((time.perf_counter() - t0) * 1000, 2)
     response = DetectResponse(
         flows_scored=len(clean),

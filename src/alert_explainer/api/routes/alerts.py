@@ -37,6 +37,7 @@ from alert_explainer.api.schemas import (
     ExplanationMeta,
 )
 from alert_explainer.api.services import Services, ServiceUnavailable
+from alert_explainer.api.store import store_explanation
 from alert_explainer.explain.schemas import Alert, AnalystView, ManagerView
 from alert_explainer.privacy.alerts import reveal
 from alert_explainer.privacy.vault import VaultError
@@ -216,42 +217,7 @@ def explain_alert(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from e
     finally:
         svc.llm_slot.release()
-    first = record.attempts[0].validation.checks_failed if record.attempts else []
-    row = ExplanationRow(
-        alert_id=alert_id,
-        created_by=user.username,
-        source=record.source,
-        explanation=record.explanation.model_dump(mode="json"),
-        validator_passed=record.shown_validation.passed,
-        first_attempt_failures=first,
-        attempts=len(record.attempts),
-        model=record.llm.model if record.llm else None,
-        model_digest=record.llm.digest if record.llm else None,
-        prompt_version=record.prompt_version,
-        prompt_hash=record.prompt_hash,
-        latency_s=record.total_latency_s,
-    )
-    session.add(row)
-    session.flush()
-    audit.record(
-        session,
-        "alert.explain",
-        user.username,
-        user.role,
-        alert_id,
-        detail={
-            "explanation_id": row.id,
-            "source": record.source,
-            "attempts": len(record.attempts),
-            "first_attempt_failures": first,
-            "audience": audience,
-        },
-        prompt_hash=record.prompt_hash,
-        model_version=(
-            f"{record.llm.model}@{(record.llm.digest or '')[:19]}" if record.llm else "template"
-        ),
-        validator_result="pass" if record.shown_validation.passed else "fail",
-    )
+    row = store_explanation(session, alert_id, record, user.username, user.role, audience)
     session.commit()
     return AlertDetail(
         view=audience,

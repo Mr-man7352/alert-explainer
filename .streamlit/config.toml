@@ -1,0 +1,15 @@
+# Day 13: dashboard settings (read when streamlit runs from the repo root, as `make ui` and the
+# Docker image do).
+[server]
+headless = true
+enableXsrfProtection = true
+enableCORS = true
+maxUploadSize = 1          # MB; the dashboard takes no uploads
+fileWatcherType = "none"   # no hot reload outside development
+
+[browser]
+gatherUsageStats = false   # no telemetry to Streamlit
+
+[client]
+showErrorDetails = "none"  # never show tracebacks to users
+toolbarMode = "minimal"

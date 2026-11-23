@@ -102,7 +102,7 @@ def run_privacy_check(
     backend: str = "presidio",
     seed: int = 42,
 ) -> dict[str, Any]:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # synthetic test text, not security  # nosec B311
     alerts = [Alert.model_validate(a) for a in json.loads(alerts_path.read_text())]
     pseudo = Pseudonymiser(inventory=inventory, backend=backend)  # type: ignore[arg-type]
     explainer = Explainer(kb, None, tokens=pseudo)
