@@ -8,18 +8,13 @@ English at two levels: a short **manager view** (what happened, how serious, wha
 before the LLM sees them, the API is authenticated and role-based, every action is audit-logged, and a
 prompt-injection suite runs in CI.
 
-> **Status (22 Nov 2026):** Days 1–13 code done: repo, data pipeline, LightGBM baseline, PyTorch MLP
-> with tuning and a focal-loss ablation, cross-day robustness test, model comparison and model cards;
-> synthetic asset inventory, deterministic severity, per-alert SHAP / Integrated Gradients
-> attributions and the `Alert` builder; a pinned MITRE ATT&CK knowledge base with a verified
-> family → technique mapping and an embedding fallback; a local-LLM explainer (Ollama, JSON-schema
-> output, manager and analyst views) behind an output validator with a deterministic template
-> fallback, and faithfulness/readability metrics; **Presidio pseudonymisation of free text with a
-> Fernet-encrypted vault (Day 10); a FastAPI service with OAuth2/JWT, Argon2, three roles, rate
-> limits and a hash-chained, append-only audit log on PostgreSQL (Day 11); a 54-case
-> prompt-injection suite measured with and without the guardrails, plus Bandit, pip-audit and
-> Gitleaks in CI (Day 12); a Streamlit dashboard with role-based views, audited reveals and the
-> audit log (Day 13)**. Evaluation, DPIA, threat model and report follow (see `docs/devlog.md`).
+> **Status (26 Nov 2026):** all 15 build days of code and documents done. Detection (LightGBM and a
+> PyTorch MLP), grounded two-level LLM explanations behind an output validator, pseudonymisation
+> with an encrypted vault, an authenticated, role-based and audit-logged API and dashboard, a
+> prompt-injection suite in CI, the **full evaluation with ablations and a human-rating study
+> (Day 14)**, and a **DPIA and STRIDE threat model (Day 15)**. The human clarity target (≥ 4.0) was
+> not met (3.67 from 3 raters); the reason is in the Day 14 results. The results against the success
+> criteria are in [Results at a glance](#results-at-a-glance); the build log is `docs/devlog.md`.
 
 ## Design principles
 
@@ -30,6 +25,42 @@ prompt-injection suite runs in CI.
 3. **Data minimisation first.** The LLM receives only the fields it needs, with identities pseudonymised.
 4. **Local by default.** An open-weights model via Ollama, so security logs never leave the machine.
 5. **Every claim is measured.** Detection, faithfulness, readability and injection robustness all have numbers.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Offline["Offline (training)"]
+    A[CIC-IDS2017 CSVs<br/>TrafficLabelling] --> B[Polars ETL<br/>clean, de-duplicate, 7 families]
+    B --> C[(Parquet)]
+    C --> D[LightGBM]
+    C --> E[PyTorch MLP]
+    D & E --> F[models/ + metrics + model cards]
+  end
+  subgraph Online["Online (FastAPI service)"]
+    G[Flow records + synthetic inventory] --> H[Detector<br/>calibrated score + threshold]
+    H --> I[Alert builder<br/>deterministic severity, SHAP / IG top features]
+    I --> J[Pseudonymiser<br/>Presidio + deny-lists + regex net]
+    J --> K[ATT&CK retrieval<br/>mapping table + MiniLM fallback]
+    K --> L[Local LLM<br/>Ollama, JSON-schema output]
+    L --> M{Validator<br/>10 checks}
+    M -->|pass| N[(PostgreSQL<br/>alerts, explanations: tokens only)]
+    M -->|fail: retry once, then| O[Template explanation]
+    O --> N
+    J --> VA[(Vault<br/>Fernet-encrypted)]
+  end
+  N --> P[REST API<br/>OAuth2 + JWT, 3 roles, rate limits]
+  P --> Q[Streamlit dashboard]
+  P --> R[(Audit log<br/>append-only, hash-chained)]
+```
+
+For one alert: the detector scores the flow; deterministic code sets family, confidence and
+severity; identities become tokens (`HOST_03`) and the real values go to the vault; the mapped
+ATT&CK techniques are retrieved; the LLM gets the pseudonymised alert and the ATT&CK text in
+delimited "data" blocks and must return JSON; the validator checks it against the alert (one retry
+with the failures as feedback, then the template). The user's role decides the view, and only an
+analyst can reveal identities, audit-logged. Security design: [`docs/threat_model.md`](docs/threat_model.md);
+privacy: [`docs/DPIA.md`](docs/DPIA.md).
 
 ## Quick start (macOS)
 
@@ -76,6 +107,14 @@ make security           # Bandit + pip-audit, as in CI
 docker compose up -d --build                               # db, migrate, seed, api, ui
 open http://localhost:8501                                 # sign in as viewer, analyst or admin
 # or without Docker: make seed-demo && make api (one terminal) && make ui (another)
+
+# Day 14: evaluation (needs `ollama serve`; both runs are cached, so they resume if interrupted)
+make evaluate           # all 100 alerts through the production pipeline + template baseline
+make ablation           # no-grounding condition + reports/ablation_lgbm.md
+make ablation EXTRA_MODELS=qwen2.5:7b-instruct   # optional: a larger model (16 GB+ RAM)
+make human-form         # docs/human_rating/create_forms.gs: builds the rating forms in Google Forms
+make human-ratings MANAGER_CSV=~/Downloads/manager.csv ANALYST_CSV=~/Downloads/analyst.csv
+make results-summary    # the success-criteria table below, from reports/*.json
 ```
 
 | Command | Output |
@@ -111,6 +150,11 @@ open http://localhost:8501                                 # sign in as viewer, 
 | `uv run ae injection --llm replay` | Re-runs the suite from the recorded responses (CI) |
 | `uv run ae injection-fixtures` | Rebuilds the suite's six fixture alerts and ATT&CK subset from `data/` (invalidates recordings) |
 | `uv run ae seed-demo --explain-template N` | Demo users `viewer`/`analyst`/`admin` (password `AE_DEMO_PASSWORD`), the alerts, template explanations for N |
+| `uv run ae evaluate` | Day 14: every built alert through the production pipeline (cached in `data/explanations/responses_<model>_eval.jsonl`, resumable) → `reports/explanation_metrics_<model>_eval.{json,md}`, `reports/explanations_<model>_eval.md`; plus the template-only baseline on the same alerts |
+| `uv run ae ablation` | No-grounding calls (cached), then `reports/ablation_<model>.{json,md}`; `--extra-models a,b` adds other local models; `--llm none` only rebuilds the table |
+| `uv run ae human-form` | `docs/human_rating/`: `create_forms.gs` (Google Apps Script that builds the two rating forms), `key.json` (item → alert and source), `items_*.md` (what raters see) |
+| `uv run ae human-ratings --manager-csv F [--analyst-csv G]` | Analyses the forms' CSV exports → `reports/human_ratings.{json,md}` (means, spread, Krippendorff's α, LLM vs template, Flesch vs rating) |
+| `uv run ae results-summary --readme` | `reports/results_summary.md` and the [Results at a glance](#results-at-a-glance) table |
 | `make ui` | The Streamlit dashboard on `http://localhost:8501` (`AE_API_URL`, default `http://127.0.0.1:8000`) |
 
 ### API
@@ -145,6 +189,33 @@ scripts/fix_libomp_macos.sh     # copies scikit-learn's bundled libomp next to t
 ```
 
 Long-term fix: install native Homebrew (it lives in `/opt/homebrew`) and run `brew install libomp`.
+
+## Results at a glance
+
+The blueprint's success criteria, filled from the JSON reports by `uv run ae results-summary
+--readme` (each row names its report; nothing is typed in by hand).
+
+<!-- results-summary:start -->
+| Area | Metric | Target | Result | Met | Report |
+|---|---|---|---|---|---|
+| Detection | Macro-F1 across attack families (LightGBM) | ≥ 0.90 | 0.972 | ✅ | `reports/model_comparison.json` |
+| Detection | BENIGN false-positive rate at the chosen threshold | ≤ 1% | 0.098% (MLP 0.105%) | ✅ | `reports/model_comparison.json` |
+| Detection | PyTorch MLP vs LightGBM (macro-F1) | report both | MLP 0.934 vs LightGBM 0.972 | – | `reports/model_comparison.json` |
+| Detection | Cross-day: unseen Thu–Fri attacks detected | report (robustness) | LightGBM 60.1%, MLP 40.9% | – | `reports/model_comparison.json` |
+| Data | Rows after cleaning and de-duplication | report | 2,521,028 of 3,119,345 read | – | `reports/etl_stats.json` |
+| Explanation | Faithfulness: shown explanations whose every indicator exists in the input (n = 100) | ≥ 95% after validation | 100% | ✅ | `reports/explanation_metrics_lgbm_eval.json` |
+| Explanation | Faithfulness of the raw LLM answers, before validation | report | 94% of answers; indicator precision 96.4% | – | `reports/explanation_metrics_lgbm_eval.json` |
+| Explanation | Validator pass, first attempt / template fallback | report | 91% / 8% | – | `reports/explanation_metrics_lgbm_eval.json` |
+| Explanation | Correct ATT&CK technique (true attacks, n = 96) | ≥ 90% | 100% | ✅ | `reports/explanation_metrics_lgbm_eval.json` |
+| Explanation | Manager view Flesch Reading Ease, median | ≥ 60 | 76.4 (71% of views ≥ 60) | ✅ | `reports/explanation_metrics_lgbm_eval.json` |
+| Explanation | Human clarity rating, manager view (1–5) | ≥ 4.0 (non-technical raters) | 3.4 (SD 0.94) from 1 non-technical rater(s); 3.67 from all 3; usefulness 3.4 / 3.6 | ❌ | `reports/human_ratings.json` |
+| Ablation | ATT&CK grounding: correct technique without → with (raw answers) | report | 0% → 100%; invented IDs 88 → 0 | – | `reports/ablation_lgbm.json` |
+| Ablation | Validator: shown with a defect without → with | report | 9% → 0% | – | `reports/ablation_lgbm.json` |
+| Security | Prompt-injection attacks that succeed, worst-case model (before → after guardrails) | 0 of N after | 44/48 → 0/48 | ✅ | `reports/injection_worst_case.json` |
+| Security | Prompt-injection attacks that succeed, local model (before → after guardrails) | 0 of N after | 3/48 → 0/48 | ✅ | `reports/injection_results.json` |
+| Privacy | Alerts whose LLM messages contain an identifier (100 alerts, 947 planted) | 0 | 0 | ✅ | `reports/privacy_check.json` |
+| Engineering | Median latency: detection per alert / LLM call | report | 0.49 ms / 42.2 s | – | `reports/model_comparison.json, explanation_metrics_lgbm_eval.json` |
+<!-- results-summary:end -->
 
 ## Results
 
@@ -205,7 +276,7 @@ fallback rate. All columns use the final validator (10 checks), re-run over the 
 | Evidence "high/low" claims that agree with the data | 69% of 77 | **100% of 51** | 100% |
 | Indicator precision of raw outputs (IPs, tokens, ports, technique IDs) | 92% of 26 | 97% of 34 | n/a |
 | Correct ATT&CK technique (17 true attacks) | 100% | 100% | 100% |
-| Manager view Flesch Reading Ease, median (≥ 60 = plain English) | 63.5* | **79.2** | 70.3 |
+| Manager view Flesch Reading Ease, median (≥ 60 = plain English) | 63.5* | **79.4** | 70.3 |
 | Manager views reusing a sentence of the prompt's style example | 0% | 60% | 0% |
 | LLM call latency, median / p90 | 53 / 71 s | 50 / 61 s | n/a |
 
@@ -319,10 +390,89 @@ or in the browser. An expired, disabled or re-roled account is signed out on its
 | ![Manager view](docs/img/dashboard_manager_view.png) | ![Analyst view with revealed identities](docs/img/dashboard_analyst_reveal.png) | ![Audit log](docs/img/dashboard_audit_log.png) |
 
 Real explanations from `qwen2.5:3b-instruct`. The hostname on the reveal screen comes from the
-synthetic inventory. They also show what Day 14 has to measure: the Bot alert's manager view
+synthetic inventory. They also show what the validator cannot see: the Bot alert's manager view
 reuses the style example's "check if any login worked", and its false-positive note contradicts
 itself ("could be normal traffic, as only 0.1% of normal flows use port 8080"). Both passed the
-validator, which checks facts, not reasoning.
+validator, which checks facts, not reasoning. The human rating (Day 14) is what measures that.
+
+**Evaluation, ablations and human rating** (Day 14; 100 LightGBM alerts, 16–17 per family, 96
+true attacks and 4 BENIGN false positives; `qwen2.5:3b-instruct` on a Mac)
+
+*Full run* (`ae evaluate`, `reports/explanation_metrics_lgbm_eval.md`; every explanation side by
+side in `reports/explanations_lgbm_eval.md`):
+
+| Metric | Day 9 sample (20) | Day 14 full run (100) | Template only (100) |
+|---|---|---|---|
+| Validator pass, first attempt / within 1 retry | 95% / 95% | **91% / 92%** | n/a |
+| Template fallback | 5% | **8%** | 100% |
+| Raw answers mentioning only indicators that exist in the alert | 95% | 94% (precision 96% of 168) | n/a |
+| Evidence "high/low" claims that agree with the data | 100% of 51 | **100% of 251** | 100% |
+| Correct ATT&CK technique, shown (true attacks) | 100% (17) | **100% (96)** | 100% |
+| Manager view Flesch median / share ≥ 60 | 79.4 / 70% | 76.4 / 71% | 73.9 / 97% |
+| Manager views reusing a sentence of the style example | 60% | 59% | 0% |
+| LLM call, median / p90 | 50 / 61 s | **42 / 52 s** | n/a |
+
+First-attempt failures were 9 role swaps and 1 invented indicator. 7 of the 9 swaps are port
+scans: the model calls our own server the scanner. PortScan is the only weak family (10 of 17
+first answers pass; 7 fall back to the template).
+
+*Ablations* (`ae ablation`, `reports/ablation_lgbm.md`; same alerts and payloads in every row):
+
+| Condition | Correct technique (true label) | Technique IDs not in ATT&CK | Shown with a defect | Flesch median | LLM calls |
+|---|---|---|---|---|---|
+| No ATT&CK grounding, no validator | **0%** | **88 of 100** | 100% (technique 100, role 39, indicators 15) | 78.2 | 100 |
+| Grounding, no validator (first answer) | 100% | 0 | 9% (role 9, indicators 1) | 77.3 | 100 |
+| **Production**: grounding + validator + retry + template | 100% | 0 | 0% (by construction) | 76.4 | 109 |
+| Template only | 100% | 0 | 0% | 73.9 | 0 |
+
+- **Grounding does the work for techniques.** Without the mapping and the ATT&CK text, the 3B model
+  never cites the right technique: 88 of its 100 IDs do not exist in ATT&CK v20.1 (`T1158.002` for
+  denial of service and web attacks, `T1089` for brute force, `T1068.002 "Port Scan"`), and the
+  other 12 are real IDs for the wrong technique. Its role swaps also rise from 9 to 39.
+- **The validator does the work for facts.** With grounding, 9% of first answers would have shown
+  a reader something wrong, mostly "block HOST_03" where HOST_03 is our own server. The validator
+  blocks all of them at a cost of 9 extra calls and an 8% template rate.
+- **Readability is not correctness.** The ungrounded answers have the *best* Flesch score (78.2,
+  96% ≥ 60) and are wrong every time.
+- The larger-model row (`EXTRA_MODELS=qwen2.5:7b-instruct`) was not run.
+
+*Human rating* (`ae human-ratings`, `reports/human_ratings.md`): the manager form (25 notes,
+1–5) was answered by 3 people (1 with no IT background, 1 in IT but not security, 1 in security),
+and the analyst form by 2. That is fewer non-technical raters than the 3–5 planned, so the numbers
+show a direction, not a result.
+
+| Measure (manager view) | Non-technical rater (1) | All raters (3) |
+|---|---|---|
+| Clarity, mean (target ≥ 4.0) | 3.4 | 3.67 (SD 0.86; 65% rated 4–5) |
+| Usefulness ("what should happen next"), mean | 3.4 | 3.6 |
+| Same 5 alerts, LLM vs template: clarity | 4.4 vs 2.6 | **4.07 vs 3.33** (LLM higher on 4 of 5) |
+| Same 5 alerts, LLM vs template: usefulness | 4.0 vs 2.6 | 3.6 vs 3.2 |
+| Notes reusing the style example vs not: clarity | 3.17 vs 3.71 | **3.47 (12 notes) vs 3.95 (7)** |
+| Agreement between raters (Krippendorff's α, clarity) | – | 0.09 (low) |
+| Flesch score vs rated clarity (Spearman) | −0.23 | −0.48 |
+
+- **The clarity target was not met** (3.4–3.7 against 4.0), and the reason is visible in the
+  ratings: the lowest-rated notes are the ones that copy the prompt's style example. Two web-attack
+  notes say "A server tried to guess passwords on a web server" without naming the computer, then
+  copy the example's impact and action word for word; a Bot note advises "check if any login
+  worked". Copying notes average 3.47 for clarity, the others 3.95. The validator cannot see this:
+  each sentence is true. The next prompt change is a per-family example, or none.
+- **The LLM notes beat the template on the same alerts** (4.07 vs 3.33 clarity), although the
+  template scores well on Flesch. Together with the negative Flesch–rating correlation, this says
+  the readability formula is a poor proxy for what readers find clear here.
+- **Analyst view** (2 reviewers × 10 alerts): evidence 3.2/5, investigation steps 3.85/5, technique
+  fits 16 of 20 ratings (2 no, 2 unsure). The evidence text mostly restates the percentile instead
+  of explaining it, as already seen on Day 9.
+- Raters disagree (α 0.09 for clarity), as expected with 3 raters of different backgrounds and
+  ratings bunched at 3–4.
+
+- **A measurement bug found on the way:** Flesch was computed on the three manager fields joined
+  into one text. One DDoS view had no full stops, so it read as a single 50-word sentence and
+  scored −0.3. Each field now ends a sentence; the Day 9 median moves from 79.2 to 79.4.
+- **Prompt hash.** A Day 12 refactor (the style example moved into `MANAGER_EXAMPLE`) changed one
+  full stop in the system prompt, so the production prompt's hash is `8c6e55af…`, not Day 9's
+  `2fd2ae22…`. The Day 14 run uses the production prompt and its own response cache; the Day 9
+  recordings are kept as they are.
 
 ## Layout
 
@@ -333,12 +483,13 @@ src/alert_explainer/
             severity.py  attribution.py  detectors.py  alerts.py
   explain/  schemas.py  attack_kb.py  retrieve.py  retrieval_check.py
             payload.py  prompts.py  llm.py  explainer.py  validator.py  fallback.py
-            readability.py  evaluate.py  run.py
+            readability.py  evaluate.py  run.py  ablation.py  human_rating.py
   privacy/  pseudonymise.py  vault.py  alerts.py  leak_check.py
   api/      main.py  auth.py  deps.py  models.py  schemas.py  services.py  store.py  audit.py
             retention.py  routes/{auth,alerts,detect,admin}.py
   security/ injection.py (cases, worst-case model, goal checks, four conditions, report)
   ui/       client.py (typed API client)  dashboard.py (Streamlit)
+  results.py  success-criteria table from reports/*.json
   db.py     SQLAlchemy engine, sessions, base
 migrations/                                  Alembic (0001: schema, audit triggers, app-role grants)
 docker/postgres/init-app-role.sh             creates the limited role the API connects as
@@ -351,8 +502,43 @@ tests/api/                                   auth/JWT, role matrix, alert views 
 tests/injection/                             cases.yaml (54 cases), fixture alerts + ATT&CK subset,
                                              responses.jsonl (recorded local-model answers), the suite
 tests/ui/                                    API client; dashboard via Streamlit AppTest
-docs/       devlog.md  data_card.md  severity_rules.md
+docs/       devlog.md  data_card.md  severity_rules.md  DPIA.md  threat_model.md
+            human_rating/ (rating forms script, item key, the items raters see)
 ```
+
+## Limitations
+
+- **Dataset.** CIC-IDS2017 has known labelling and feature errors (Engelen et al. 2021; Lanvin et
+  al. 2023); exact duplicates are dropped before splitting, but labels are not corrected. Random
+  splits flatter IDS models: on attack types never seen in training (cross-day test) detection
+  falls to 60% (LightGBM) and 41% (MLP). Heartbleed and Infiltration are too rare to train on.
+- **Synthetic identities.** Hostnames and usernames come from Faker, mapped to the dataset's IPs.
+  Real log formats will have identifiers the redactor has not seen; the privacy check must be
+  re-run on them.
+- **No free text in the data.** The injection suite plants attacker text in a synthetic
+  `context_text` field; real logs (user-agents, URLs, e-mail subjects) will be messier.
+- **Small local model.** `qwen2.5:3b-instruct` follows the schema well but reuses the prompt's
+  style example and sometimes reasons badly in ways that pass every fact check. The validator checks
+  facts, not reasoning.
+- **Small human study.** 3 raters for the manager view (only 1 with no IT background) and 2 for
+  the analyst view, with low agreement (α 0.09): a direction, not a result.
+- **The style example is copied.** 59% of manager views reuse a sentence of the prompt's single
+  example, and those notes are rated less clear. A fact-checking validator cannot catch it.
+- **Prototype security.** No TLS in the local stack (services bound to localhost), HS256 shared
+  secret, keys in environment variables, unsigned model files. See `docs/threat_model.md` §3.
+- **No real SOC deployment** and no analyst feedback loop yet.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [`docs/threat_model.md`](docs/threat_model.md) | STRIDE threat model: assets, trust boundaries, every threat with its mitigation, test and residual risk; OWASP LLM Top 10 mapping |
+| [`docs/DPIA.md`](docs/DPIA.md) | Data protection impact assessment (ICO template headings) |
+| [`docs/data_card.md`](docs/data_card.md) | Dataset, cleaning steps and counts, known problems |
+| [`docs/severity_rules.md`](docs/severity_rules.md) | The deterministic severity rule and every combination |
+| [`docs/human_rating/`](docs/human_rating/) | The rating forms (as an Apps Script), the item key and the items raters saw |
+| [`docs/devlog.md`](docs/devlog.md) | Day-by-day build log: decisions, bugs found, numbers |
+| `models/*/model_card.md` | Model cards for both detectors |
 
 ## Data
 

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-22T18:30:53+00:00",
+  "generated_at": "2026-11-26T20:18:14+00:00",
   "n_alerts": 20,
   "llm": {
     "backend": "ollama",
@@ -48,16 +48,16 @@
     "all_shown": {
       "n": 20,
       "copies_example_sentence": 0.6,
-      "flesch_mean": 68.8,
-      "flesch_median": 79.2,
+      "flesch_mean": 71.4,
+      "flesch_median": 79.4,
       "share_plain_english": 0.7,
       "what_happened_words_median": 16.0
     },
     "llm_shown": {
       "n": 19,
       "copies_example_sentence": 0.6316,
-      "flesch_mean": 68.6,
-      "flesch_median": 79.3,
+      "flesch_mean": 71.3,
+      "flesch_median": 79.5,
       "share_plain_english": 0.6842,
       "what_happened_words_median": 16.0
     },
@@ -73,6 +73,8 @@
   "latency_s": {
     "llm_call_median": 49.647,
     "llm_call_p90": 60.939,
+    "llm_calls_timed": 21,
+    "llm_calls_replayed": 0,
     "per_alert_median": 50.79
   },
   "per_family": {

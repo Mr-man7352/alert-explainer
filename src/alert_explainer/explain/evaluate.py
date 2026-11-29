@@ -57,9 +57,18 @@ def load_records(path: Path) -> list[ExplanationRecord]:
     ]
 
 
+def _sentence(text: str) -> str:
+    t = text.strip()
+    return t if not t or t.endswith((".", "!", "?")) else f"{t}."
+
+
 def manager_text(e: Explanation) -> str:
+    """The three body fields as one text. Each field ends a sentence even without a full stop:
+    otherwise a model that drops final full stops reads as one 50-word sentence (Flesch < 0)."""
     m = e.manager
-    return " ".join([m.what_happened, m.business_impact, m.recommended_action])
+    return " ".join(
+        _sentence(t) for t in (m.what_happened, m.business_impact, m.recommended_action)
+    )
 
 
 def _rate(num: int, den: int) -> float | None:
@@ -132,11 +141,13 @@ def evaluate_records(
         expected = LABEL_EXPECTED_TECHNIQUES.get(true_label or "", frozenset())
         fam = per_family[r.family]
         fam["n"] += 1
-        alert_latency.append(r.total_latency_s)
+        if not any(att.cached for att in r.attempts):
+            alert_latency.append(r.total_latency_s)
 
         passed_at: int | None = None
         for i, att in enumerate(r.attempts):
-            call_latency.append(att.latency_s)
+            if not att.cached:  # a replayed answer takes microseconds, not a model call
+                call_latency.append(att.latency_s)
             if att.validation.checks_failed == ["llm_error"]:
                 result, expl = att.validation, None
             else:
@@ -230,6 +241,8 @@ def evaluate_records(
         "latency_s": {
             "llm_call_median": _median(call_latency),
             "llm_call_p90": _p90(call_latency),
+            "llm_calls_timed": len(call_latency),
+            "llm_calls_replayed": sum(att.cached for r in records for att in r.attempts),
             "per_alert_median": _median(alert_latency),
         },
         "per_family": {k: dict(v) for k, v in sorted(per_family.items())},
@@ -242,6 +255,10 @@ def _fmt(v: Any) -> str:
     if isinstance(v, float) and 0 <= v <= 1:
         return f"{v:.0%}"
     return str(v)
+
+
+def _secs(v: float | None) -> str:
+    return "–" if v is None else f"{v:.3f}"
 
 
 def metrics_markdown(m: dict[str, Any], model: str) -> str:
@@ -273,7 +290,13 @@ def metrics_markdown(m: dict[str, Any], model: str) -> str:
         f"| Manager views ≥ 60 (plain English) | {_fmt(m['readability']['all_shown']['share_plain_english'])} |",
         f"| Manager views reusing a sentence of the prompt's style example | "
         f"{_fmt(m['readability']['all_shown'].get('copies_example_sentence'))} |",
-        f"| LLM call latency, median / p90 (s) | {_fmt(lat['llm_call_median'])} / {_fmt(lat['llm_call_p90'])} |",
+        f"| LLM call latency, median / p90 (s) | {_secs(lat['llm_call_median'])} / {_secs(lat['llm_call_p90'])}"
+        + (
+            f" ({lat['llm_calls_timed']} live calls; {lat['llm_calls_replayed']} replayed, not timed)"
+            if lat.get("llm_calls_replayed")
+            else ""
+        )
+        + " |",
         f"| Shown explanations passing the validator | {_fmt(v['shown_pass_rate'])} |",
         "",
         f"BENIGN false positives among the alerts: {t['n_benign_false_positives']} (no technique is correct for them).",

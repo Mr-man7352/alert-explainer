@@ -158,6 +158,8 @@ class RecordingClient:
 
 
 class ReplayClient:
+    last_hit = True  # every answer is a recording: never timed as a model call
+
     def __init__(self, path: Path, model: str | None = None) -> None:
         if not path.exists():
             raise LLMError(
@@ -199,6 +201,7 @@ class CachedClient:
                     if row["model"] == model:
                         self._cache[_row_key(row)] = row["text"]
         self.hits = 0
+        self.last_hit = False  # whether the latest ``complete`` was answered from the cache
         self.live_latencies: list[float] = []  # seconds, calls the cache could not answer
 
     def info(self) -> LLMInfo:
@@ -208,7 +211,9 @@ class CachedClient:
         key = request_key(self.inner.info().model, messages, schema)
         if key in self._cache:
             self.hits += 1
+            self.last_hit = True
             return self._cache[key]
+        self.last_hit = False
         t0 = time.perf_counter()
         text = self.recorder.complete(messages, schema)
         self.live_latencies.append(round(time.perf_counter() - t0, 3))

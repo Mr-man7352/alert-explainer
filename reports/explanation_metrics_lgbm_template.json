@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-22T18:30:54+00:00",
+  "generated_at": "2026-11-26T20:18:14+00:00",
   "n_alerts": 20,
   "llm": null,
   "prompt_version": "day8-v1",
@@ -52,6 +52,8 @@
   "latency_s": {
     "llm_call_median": null,
     "llm_call_p90": null,
+    "llm_calls_timed": 0,
+    "llm_calls_replayed": 0,
     "per_alert_median": 0.001
   },
   "per_family": {

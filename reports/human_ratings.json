@@ -1,0 +1,515 @@
+{
+  "generated_at": "2026-11-29T22:40:35+00:00",
+  "llm": "qwen2.5:3b-instruct",
+  "target_clarity": 4.0,
+  "manager": {
+    "raters": 3,
+    "background": {
+      "Yes, in cyber security": 1,
+      "In IT, but not in security": 1,
+      "No": 1
+    },
+    "all raters": {
+      "raters": 3,
+      "clarity": {
+        "shown": {
+          "n": 60,
+          "mean": 3.67,
+          "sd": 0.86,
+          "median": 4.0,
+          "share_4_or_5": 0.65
+        },
+        "shown_llm": {
+          "n": 57,
+          "mean": 3.65,
+          "sd": 0.88,
+          "median": 4.0,
+          "share_4_or_5": 0.632
+        },
+        "rater_means": [
+          3.85,
+          3.75,
+          3.4
+        ],
+        "item_means": {
+          "M01": 2.67,
+          "M03": 2.33,
+          "M04": 3.67,
+          "M06": 3.33,
+          "M08": 4.0,
+          "M10": 4.33,
+          "M11": 3.67,
+          "M12": 4.0,
+          "M13": 4.0,
+          "M14": 3.67,
+          "M15": 3.33,
+          "M16": 3.67,
+          "M18": 3.67,
+          "M19": 3.67,
+          "M20": 3.67,
+          "M21": 4.33,
+          "M22": 4.33,
+          "M23": 3.67,
+          "M24": 3.0,
+          "M25": 4.33
+        },
+        "lowest_items": [
+          {
+            "id": "M03",
+            "mean": 2.33,
+            "alert_id": "a-2150764",
+            "family": "Bot",
+            "source": "llm"
+          },
+          {
+            "id": "M01",
+            "mean": 2.67,
+            "alert_id": "a-1791466",
+            "family": "WebAttack",
+            "source": "llm"
+          },
+          {
+            "id": "M24",
+            "mean": 3.0,
+            "alert_id": "a-0525144",
+            "family": "BruteForce",
+            "source": "llm"
+          }
+        ],
+        "pairs": [
+          {
+            "alert_id": "a-0964696",
+            "family": "DoS",
+            "llm_mean": 4.33,
+            "template_mean": 2.0
+          },
+          {
+            "alert_id": "a-1952625",
+            "family": "DDoS",
+            "llm_mean": 4.33,
+            "template_mean": 3.0
+          },
+          {
+            "alert_id": "a-2245545",
+            "family": "PortScan",
+            "llm_mean": 3.67,
+            "template_mean": 4.67
+          },
+          {
+            "alert_id": "a-1930899",
+            "family": "Bot",
+            "llm_mean": 4.33,
+            "template_mean": 3.67
+          },
+          {
+            "alert_id": "a-0518890",
+            "family": "BruteForce",
+            "llm_mean": 3.67,
+            "template_mean": 3.33
+          }
+        ],
+        "pair_llm_mean": 4.07,
+        "pair_template_mean": 3.33,
+        "pairs_llm_better": 4,
+        "krippendorff_alpha_interval": 0.092,
+        "by_copies_example": {
+          "True": {
+            "n": 12,
+            "mean": 3.47,
+            "sd": 0.59,
+            "median": 3.67,
+            "share_4_or_5": 0.167
+          },
+          "False": {
+            "n": 7,
+            "mean": 3.95,
+            "sd": 0.3,
+            "median": 4.0,
+            "share_4_or_5": 0.571
+          }
+        },
+        "spearman_flesch_vs_rating": -0.481
+      },
+      "usefulness": {
+        "shown": {
+          "n": 60,
+          "mean": 3.6,
+          "sd": 0.79,
+          "median": 4.0,
+          "share_4_or_5": 0.517
+        },
+        "shown_llm": {
+          "n": 57,
+          "mean": 3.61,
+          "sd": 0.8,
+          "median": 4.0,
+          "share_4_or_5": 0.526
+        },
+        "rater_means": [
+          3.9,
+          3.5,
+          3.4
+        ],
+        "item_means": {
+          "M01": 3.0,
+          "M03": 3.33,
+          "M04": 3.33,
+          "M06": 3.33,
+          "M08": 3.33,
+          "M10": 4.0,
+          "M11": 3.67,
+          "M12": 4.0,
+          "M13": 3.0,
+          "M14": 3.67,
+          "M15": 3.67,
+          "M16": 3.67,
+          "M18": 4.0,
+          "M19": 3.0,
+          "M20": 3.33,
+          "M21": 3.33,
+          "M22": 4.0,
+          "M23": 4.0,
+          "M24": 4.0,
+          "M25": 4.33
+        },
+        "lowest_items": [
+          {
+            "id": "M01",
+            "mean": 3.0,
+            "alert_id": "a-1791466",
+            "family": "WebAttack",
+            "source": "llm"
+          },
+          {
+            "id": "M13",
+            "mean": 3.0,
+            "alert_id": "a-1981505",
+            "family": "DDoS",
+            "source": "llm"
+          },
+          {
+            "id": "M19",
+            "mean": 3.0,
+            "alert_id": "a-0518890",
+            "family": "BruteForce",
+            "source": "llm"
+          }
+        ],
+        "pairs": [
+          {
+            "alert_id": "a-0964696",
+            "family": "DoS",
+            "llm_mean": 4.0,
+            "template_mean": 2.67
+          },
+          {
+            "alert_id": "a-1952625",
+            "family": "DDoS",
+            "llm_mean": 3.33,
+            "template_mean": 3.0
+          },
+          {
+            "alert_id": "a-2245545",
+            "family": "PortScan",
+            "llm_mean": 3.67,
+            "template_mean": 3.67
+          },
+          {
+            "alert_id": "a-1930899",
+            "family": "Bot",
+            "llm_mean": 4.0,
+            "template_mean": 3.67
+          },
+          {
+            "alert_id": "a-0518890",
+            "family": "BruteForce",
+            "llm_mean": 3.0,
+            "template_mean": 3.0
+          }
+        ],
+        "pair_llm_mean": 3.6,
+        "pair_template_mean": 3.2,
+        "pairs_llm_better": 3,
+        "krippendorff_alpha_interval": -0.108,
+        "by_copies_example": {
+          "True": {
+            "n": 12,
+            "mean": 3.64,
+            "sd": 0.44,
+            "median": 3.67,
+            "share_4_or_5": 0.417
+          },
+          "False": {
+            "n": 7,
+            "mean": 3.57,
+            "sd": 0.37,
+            "median": 3.67,
+            "share_4_or_5": 0.286
+          }
+        },
+        "spearman_flesch_vs_rating": 0.152
+      }
+    },
+    "non-technical raters": {
+      "raters": 1,
+      "clarity": {
+        "shown": {
+          "n": 20,
+          "mean": 3.4,
+          "sd": 0.94,
+          "median": 3.5,
+          "share_4_or_5": 0.5
+        },
+        "shown_llm": {
+          "n": 19,
+          "mean": 3.37,
+          "sd": 0.96,
+          "median": 3.0,
+          "share_4_or_5": 0.474
+        },
+        "rater_means": [
+          3.4
+        ],
+        "item_means": {
+          "M01": 2.0,
+          "M03": 2.0,
+          "M04": 3.0,
+          "M06": 2.0,
+          "M08": 4.0,
+          "M10": 4.0,
+          "M11": 3.0,
+          "M12": 3.0,
+          "M13": 4.0,
+          "M14": 4.0,
+          "M15": 3.0,
+          "M16": 3.0,
+          "M18": 3.0,
+          "M19": 4.0,
+          "M20": 2.0,
+          "M21": 5.0,
+          "M22": 5.0,
+          "M23": 4.0,
+          "M24": 4.0,
+          "M25": 4.0
+        },
+        "lowest_items": [
+          {
+            "id": "M01",
+            "mean": 2.0,
+            "alert_id": "a-1791466",
+            "family": "WebAttack",
+            "source": "llm"
+          },
+          {
+            "id": "M03",
+            "mean": 2.0,
+            "alert_id": "a-2150764",
+            "family": "Bot",
+            "source": "llm"
+          },
+          {
+            "id": "M06",
+            "mean": 2.0,
+            "alert_id": "a-1798173",
+            "family": "WebAttack",
+            "source": "llm"
+          }
+        ],
+        "pairs": [
+          {
+            "alert_id": "a-0964696",
+            "family": "DoS",
+            "llm_mean": 4.0,
+            "template_mean": 1.0
+          },
+          {
+            "alert_id": "a-1952625",
+            "family": "DDoS",
+            "llm_mean": 5.0,
+            "template_mean": 3.0
+          },
+          {
+            "alert_id": "a-2245545",
+            "family": "PortScan",
+            "llm_mean": 4.0,
+            "template_mean": 4.0
+          },
+          {
+            "alert_id": "a-1930899",
+            "family": "Bot",
+            "llm_mean": 5.0,
+            "template_mean": 3.0
+          },
+          {
+            "alert_id": "a-0518890",
+            "family": "BruteForce",
+            "llm_mean": 4.0,
+            "template_mean": 2.0
+          }
+        ],
+        "pair_llm_mean": 4.4,
+        "pair_template_mean": 2.6,
+        "pairs_llm_better": 4,
+        "krippendorff_alpha_interval": null,
+        "by_copies_example": {
+          "True": {
+            "n": 12,
+            "mean": 3.17,
+            "sd": 1.03,
+            "median": 3.0,
+            "share_4_or_5": 0.417
+          },
+          "False": {
+            "n": 7,
+            "mean": 3.71,
+            "sd": 0.76,
+            "median": 4.0,
+            "share_4_or_5": 0.571
+          }
+        },
+        "spearman_flesch_vs_rating": -0.23
+      },
+      "usefulness": {
+        "shown": {
+          "n": 20,
+          "mean": 3.4,
+          "sd": 0.82,
+          "median": 3.0,
+          "share_4_or_5": 0.4
+        },
+        "shown_llm": {
+          "n": 19,
+          "mean": 3.37,
+          "sd": 0.83,
+          "median": 3.0,
+          "share_4_or_5": 0.368
+        },
+        "rater_means": [
+          3.4
+        ],
+        "item_means": {
+          "M01": 2.0,
+          "M03": 3.0,
+          "M04": 2.0,
+          "M06": 3.0,
+          "M08": 4.0,
+          "M10": 4.0,
+          "M11": 3.0,
+          "M12": 3.0,
+          "M13": 3.0,
+          "M14": 3.0,
+          "M15": 3.0,
+          "M16": 3.0,
+          "M18": 4.0,
+          "M19": 3.0,
+          "M20": 3.0,
+          "M21": 5.0,
+          "M22": 5.0,
+          "M23": 4.0,
+          "M24": 4.0,
+          "M25": 4.0
+        },
+        "lowest_items": [
+          {
+            "id": "M01",
+            "mean": 2.0,
+            "alert_id": "a-1791466",
+            "family": "WebAttack",
+            "source": "llm"
+          },
+          {
+            "id": "M04",
+            "mean": 2.0,
+            "alert_id": "a-0997991",
+            "family": "DoS",
+            "source": "llm"
+          },
+          {
+            "id": "M03",
+            "mean": 3.0,
+            "alert_id": "a-2150764",
+            "family": "Bot",
+            "source": "llm"
+          }
+        ],
+        "pairs": [
+          {
+            "alert_id": "a-0964696",
+            "family": "DoS",
+            "llm_mean": 4.0,
+            "template_mean": 2.0
+          },
+          {
+            "alert_id": "a-1952625",
+            "family": "DDoS",
+            "llm_mean": 5.0,
+            "template_mean": 3.0
+          },
+          {
+            "alert_id": "a-2245545",
+            "family": "PortScan",
+            "llm_mean": 3.0,
+            "template_mean": 3.0
+          },
+          {
+            "alert_id": "a-1930899",
+            "family": "Bot",
+            "llm_mean": 5.0,
+            "template_mean": 3.0
+          },
+          {
+            "alert_id": "a-0518890",
+            "family": "BruteForce",
+            "llm_mean": 3.0,
+            "template_mean": 2.0
+          }
+        ],
+        "pair_llm_mean": 4.0,
+        "pair_template_mean": 2.6,
+        "pairs_llm_better": 4,
+        "krippendorff_alpha_interval": null,
+        "by_copies_example": {
+          "True": {
+            "n": 12,
+            "mean": 3.42,
+            "sd": 0.79,
+            "median": 3.0,
+            "share_4_or_5": 0.417
+          },
+          "False": {
+            "n": 7,
+            "mean": 3.29,
+            "sd": 0.95,
+            "median": 3.0,
+            "share_4_or_5": 0.286
+          }
+        },
+        "spearman_flesch_vs_rating": -0.08
+      }
+    },
+    "comments": []
+  },
+  "analyst": {
+    "raters": 2,
+    "evidence": {
+      "n": 20,
+      "mean": 3.2,
+      "sd": 0.89,
+      "median": 3.0,
+      "share_4_or_5": 0.4
+    },
+    "steps": {
+      "n": 20,
+      "mean": 3.85,
+      "sd": 0.59,
+      "median": 4.0,
+      "share_4_or_5": 0.75
+    },
+    "technique_fits": {
+      "Yes": 16,
+      "No": 2,
+      "Unsure": 2
+    },
+    "comments": []
+  }
+}

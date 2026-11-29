@@ -1,0 +1,107 @@
+{
+  "generated_at": "2026-11-29T21:29:24+00:00",
+  "model": "lgbm",
+  "n_alerts": 100,
+  "n_true_attacks": 96,
+  "llm_models": [
+    "qwen2.5:3b-instruct"
+  ],
+  "conditions": [
+    {
+      "key": "ungrounded",
+      "label": "No ATT&CK grounding, no validator",
+      "metrics": {
+        "n_alerts": 100,
+        "llm_calls": 100,
+        "usable_answer_rate": 1.0,
+        "correct_technique_rate": 0.0,
+        "n_true_attacks": 96,
+        "invented_technique_ids": 88,
+        "technique_name_mismatches": 12,
+        "shown_with_defect_rate": 1.0,
+        "defects_by_check": {
+          "technique": 100,
+          "role": 39,
+          "indicators": 15
+        },
+        "indicator_precision": 0.9375,
+        "indicators_mentioned": 240,
+        "flesch_median": 78.2,
+        "plain_english_share": 0.96,
+        "fallback_rate": 0.0,
+        "model_seconds_per_alert_median": 37.4,
+        "timed_alerts": 100
+      }
+    },
+    {
+      "key": "first_attempt",
+      "label": "Grounding, no validator (first answer)",
+      "metrics": {
+        "n_alerts": 100,
+        "llm_calls": 100,
+        "usable_answer_rate": 1.0,
+        "correct_technique_rate": 1.0,
+        "n_true_attacks": 96,
+        "invented_technique_ids": 0,
+        "technique_name_mismatches": 0,
+        "shown_with_defect_rate": 0.09,
+        "defects_by_check": {
+          "role": 9,
+          "indicators": 1
+        },
+        "indicator_precision": 0.9934,
+        "indicators_mentioned": 152,
+        "flesch_median": 77.3,
+        "plain_english_share": 0.71,
+        "fallback_rate": 0.0,
+        "model_seconds_per_alert_median": 42.3,
+        "timed_alerts": 100
+      }
+    },
+    {
+      "key": "production",
+      "label": "**Grounding + validator + retry + template (production)**",
+      "metrics": {
+        "n_alerts": 100,
+        "llm_calls": 109,
+        "usable_answer_rate": 1.0,
+        "correct_technique_rate": 1.0,
+        "n_true_attacks": 96,
+        "invented_technique_ids": 0,
+        "technique_name_mismatches": 0,
+        "shown_with_defect_rate": 0.0,
+        "defects_by_check": {},
+        "indicator_precision": 1.0,
+        "indicators_mentioned": 174,
+        "flesch_median": 76.4,
+        "plain_english_share": 0.71,
+        "fallback_rate": 0.08,
+        "model_seconds_per_alert_median": 42.6,
+        "timed_alerts": 100
+      }
+    },
+    {
+      "key": "template",
+      "label": "Template only (no LLM)",
+      "metrics": {
+        "n_alerts": 100,
+        "llm_calls": 0,
+        "usable_answer_rate": 1.0,
+        "correct_technique_rate": 1.0,
+        "n_true_attacks": 96,
+        "invented_technique_ids": 0,
+        "technique_name_mismatches": 0,
+        "shown_with_defect_rate": 0.0,
+        "defects_by_check": {},
+        "indicator_precision": 1.0,
+        "indicators_mentioned": 406,
+        "flesch_median": 73.9,
+        "plain_english_share": 0.97,
+        "fallback_rate": 1.0,
+        "model_seconds_per_alert_median": null,
+        "timed_alerts": 0
+      }
+    }
+  ],
+  "missing": []
+}

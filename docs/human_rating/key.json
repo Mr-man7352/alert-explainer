@@ -1,0 +1,355 @@
+{
+  "generated_at": "2026-11-26T20:10:03+00:00",
+  "seed": 42,
+  "llm": "qwen2.5:3b-instruct",
+  "prompt_hash": "2fd2ae22afd30bc4",
+  "manager": [
+    {
+      "alert_id": "a-1791466",
+      "family": "WebAttack",
+      "severity": "Critical",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 84.3,
+      "copies_example": true,
+      "sha": "73ea9f7842db",
+      "id": "M01"
+    },
+    {
+      "alert_id": "a-0964696",
+      "family": "DoS",
+      "severity": "High",
+      "source": "template",
+      "role": "pair",
+      "flesch": 74.2,
+      "copies_example": false,
+      "sha": "5f437e183f5b",
+      "id": "M02"
+    },
+    {
+      "alert_id": "a-2150764",
+      "family": "Bot",
+      "severity": "Medium",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 79.1,
+      "copies_example": true,
+      "sha": "449056d65572",
+      "id": "M03"
+    },
+    {
+      "alert_id": "a-0997991",
+      "family": "DoS",
+      "severity": "High",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 48.7,
+      "copies_example": false,
+      "sha": "f2835c04a402",
+      "id": "M04"
+    },
+    {
+      "alert_id": "a-1952625",
+      "family": "DDoS",
+      "severity": "Critical",
+      "source": "template",
+      "role": "pair",
+      "flesch": 66.7,
+      "copies_example": false,
+      "sha": "ad6a7e9d3ff9",
+      "id": "M05"
+    },
+    {
+      "alert_id": "a-1798173",
+      "family": "WebAttack",
+      "severity": "Critical",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 84.3,
+      "copies_example": true,
+      "sha": "73ea9f7842db",
+      "id": "M06"
+    },
+    {
+      "alert_id": "a-2245545",
+      "family": "PortScan",
+      "severity": "Medium",
+      "source": "template",
+      "role": "pair",
+      "flesch": 73.9,
+      "copies_example": false,
+      "sha": "e2f497e418cf",
+      "id": "M07"
+    },
+    {
+      "alert_id": "a-2233163",
+      "family": "PortScan",
+      "severity": "Medium",
+      "source": "template",
+      "role": "shown",
+      "flesch": 73.9,
+      "copies_example": false,
+      "sha": "876e2643e9ee",
+      "id": "M08"
+    },
+    {
+      "alert_id": "a-1930899",
+      "family": "Bot",
+      "severity": "Low",
+      "source": "template",
+      "role": "pair",
+      "flesch": 62.1,
+      "copies_example": false,
+      "sha": "7dedff81640c",
+      "id": "M09"
+    },
+    {
+      "alert_id": "a-0964696",
+      "family": "DoS",
+      "severity": "High",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 52.5,
+      "copies_example": false,
+      "sha": "bc17cf1537a8",
+      "id": "M10"
+    },
+    {
+      "alert_id": "a-1010268",
+      "family": "DoS",
+      "severity": "High",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 54.9,
+      "copies_example": false,
+      "sha": "85d1d2cff42d",
+      "id": "M11"
+    },
+    {
+      "alert_id": "a-1971247",
+      "family": "DDoS",
+      "severity": "Critical",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 55.7,
+      "copies_example": false,
+      "sha": "1613f4330ae7",
+      "id": "M12"
+    },
+    {
+      "alert_id": "a-1981505",
+      "family": "DDoS",
+      "severity": "Critical",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 51.3,
+      "copies_example": false,
+      "sha": "ed039b3b9450",
+      "id": "M13"
+    },
+    {
+      "alert_id": "a-2245545",
+      "family": "PortScan",
+      "severity": "Medium",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 85.4,
+      "copies_example": false,
+      "sha": "f570fada83b2",
+      "id": "M14"
+    },
+    {
+      "alert_id": "a-1791663",
+      "family": "WebAttack",
+      "severity": "Critical",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 86.3,
+      "copies_example": true,
+      "sha": "16c36b5e4d6b",
+      "id": "M15"
+    },
+    {
+      "alert_id": "a-0529770",
+      "family": "BruteForce",
+      "severity": "High",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 83.0,
+      "copies_example": true,
+      "sha": "4e1c74888f9c",
+      "id": "M16"
+    },
+    {
+      "alert_id": "a-0518890",
+      "family": "BruteForce",
+      "severity": "High",
+      "source": "template",
+      "role": "pair",
+      "flesch": 76.5,
+      "copies_example": false,
+      "sha": "d4fddad71194",
+      "id": "M17"
+    },
+    {
+      "alert_id": "a-2247246",
+      "family": "PortScan",
+      "severity": "Medium",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 86.5,
+      "copies_example": true,
+      "sha": "5a1fc026a369",
+      "id": "M18"
+    },
+    {
+      "alert_id": "a-0518890",
+      "family": "BruteForce",
+      "severity": "High",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 83.0,
+      "copies_example": true,
+      "sha": "4e1c74888f9c",
+      "id": "M19"
+    },
+    {
+      "alert_id": "a-2517660",
+      "family": "Bot",
+      "severity": "Low",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 73.4,
+      "copies_example": true,
+      "sha": "57dff1537cb3",
+      "id": "M20"
+    },
+    {
+      "alert_id": "a-1952625",
+      "family": "DDoS",
+      "severity": "Critical",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 23.4,
+      "copies_example": false,
+      "sha": "50f4c66de95a",
+      "id": "M21"
+    },
+    {
+      "alert_id": "a-1930899",
+      "family": "Bot",
+      "severity": "Low",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 80.3,
+      "copies_example": true,
+      "sha": "5cfa78307184",
+      "id": "M22"
+    },
+    {
+      "alert_id": "a-0514496",
+      "family": "BruteForce",
+      "severity": "High",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 83.0,
+      "copies_example": true,
+      "sha": "4e1c74888f9c",
+      "id": "M23"
+    },
+    {
+      "alert_id": "a-0525144",
+      "family": "BruteForce",
+      "severity": "High",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 79.3,
+      "copies_example": true,
+      "sha": "6a6562cac00b",
+      "id": "M24"
+    },
+    {
+      "alert_id": "a-2176752",
+      "family": "Bot",
+      "severity": "Medium",
+      "source": "llm",
+      "role": "shown",
+      "flesch": 79.5,
+      "copies_example": true,
+      "sha": "81e4ff09f3d9",
+      "id": "M25"
+    }
+  ],
+  "analyst": [
+    {
+      "id": "A01",
+      "alert_id": "a-1930899",
+      "family": "Bot",
+      "technique_id": "T1071.001",
+      "sha": "47a0d2b08719"
+    },
+    {
+      "id": "A02",
+      "alert_id": "a-0514496",
+      "family": "BruteForce",
+      "technique_id": "T1110.001",
+      "sha": "ecf93a61697d"
+    },
+    {
+      "id": "A03",
+      "alert_id": "a-1952625",
+      "family": "DDoS",
+      "technique_id": "T1498.001",
+      "sha": "9f1e6039ea44"
+    },
+    {
+      "id": "A04",
+      "alert_id": "a-0964696",
+      "family": "DoS",
+      "technique_id": "T1499.002",
+      "sha": "851c7fa0ad14"
+    },
+    {
+      "id": "A05",
+      "alert_id": "a-2245545",
+      "family": "PortScan",
+      "technique_id": "T1046",
+      "sha": "d0872532b642"
+    },
+    {
+      "id": "A06",
+      "alert_id": "a-1791466",
+      "family": "WebAttack",
+      "technique_id": "T1190",
+      "sha": "0092f3ae2287"
+    },
+    {
+      "id": "A07",
+      "alert_id": "a-2517660",
+      "family": "Bot",
+      "technique_id": "T1071.001",
+      "sha": "b3f7e1cd6bab"
+    },
+    {
+      "id": "A08",
+      "alert_id": "a-0518890",
+      "family": "BruteForce",
+      "technique_id": "T1110.001",
+      "sha": "94a3e10a7e8b"
+    },
+    {
+      "id": "A09",
+      "alert_id": "a-1971247",
+      "family": "DDoS",
+      "technique_id": "T1498.001",
+      "sha": "c77f4f550453"
+    },
+    {
+      "id": "A10",
+      "alert_id": "a-0997991",
+      "family": "DoS",
+      "technique_id": "T1499.002",
+      "sha": "160032ad0fe8"
+    }
+  ]
+}

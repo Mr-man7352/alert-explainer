@@ -686,3 +686,87 @@ paths and one role-confusion path in the Day 11 validator, all closed.
 - **The ruff pre-commit hook (pinned v0.8.4) reformatted a file the locked ruff (CI) considered
   correct.** Ruff now runs as a local hook through `uv run`, so the hook, `make lint` and CI use
   the one version in `uv.lock`.
+
+## Day 14 — Thu 26 Nov: full evaluation, ablations, human rating
+
+### Built
+- `ae evaluate`: all 100 LightGBM alerts through the production pipeline, with the template-only
+  baseline on the same alerts. Responses cached in `responses_lgbm_eval.jsonl` (`CachedClient`),
+  so an interrupted run resumes.
+- `ae ablation`: one table, same alerts and payloads in every row: no grounding (production prompt
+  minus the ATT&CK block, the permitted technique IDs and rule 5), grounding without the validator
+  (the production run's first answers, no extra calls), production, template only, and optional
+  extra local models. Columns independent of the validator: technique right for the *true* label,
+  technique IDs that do not exist in ATT&CK, indicator precision, Flesch.
+- `ae human-form`: a Google Apps Script that creates the two rating forms (no hand-typing of 25
+  notes into Google Forms, and the exact item text is in the repo). Manager form: 20 notes as
+  shown + the template version of 5 of the same alerts, shuffled so twins are never adjacent,
+  unlabelled. Analyst form: 10 analyst views next to the alert data. No name or e-mail collected.
+- `ae human-ratings`: reads the Forms CSV exports; means, SD, rater means, Krippendorff's α
+  (interval, implemented here: ~20 lines did not justify a dependency), LLM vs template on the
+  paired alerts, Spearman between Flesch and rated clarity. Non-technical raters reported apart.
+- `ae results-summary --readme`: the blueprint §2 table, filled only from `reports/*.json`.
+
+### Decisions and findings
+- **The Day 9 recordings could not be replayed.** The Day 12 refactor that moved the style example
+  into `MANAGER_EXAMPLE` joined its fields with ". ", which put one extra full stop into the system
+  prompt (`…an attack.". business_impact`). Prompt hash `2fd2ae22…` → `8c6e55af…`. Restoring the
+  old text would invalidate the injection suite's recordings, which were made with the current
+  prompt, so the evaluation runs the production prompt from scratch (20 extra calls). Lesson: the
+  prompt hash, not `PROMPT_VERSION`, is the identity; a refactor that "changes nothing" changed it.
+- **Flesch measurement bug.** The three manager fields were joined into one text; a DDoS view whose
+  fields had no full stops became one 50-word sentence and scored −0.3. Each field now ends a
+  sentence. Day 9 median 79.2 → 79.4, v1 and template unchanged; reports re-generated.
+- **Replayed answers are no longer timed.** `Attempt.cached` marks answers that came from the
+  cache; latency medians count live calls only (the Day 12 report had the same problem and fixed it
+  locally). The metrics report says how many were replayed.
+- **Rated items come from the Day 9 sample** (prompt `2fd2ae22…`, the same text up to that full
+  stop), so the form could go out before the 100-alert run finished. `key.json` records each item's
+  alert, source and text hash, so the analysis never depends on which run produced it. `ae
+  human-form` rebuilds the packet from the `evaluate` run if it is preferred.
+- **The validator as oracle is circular for the production row** (0 defects by construction). The
+  table says so, and the two columns that matter most (true-label technique, invented IDs) do not
+  use it.
+
+### Results (Sun 29 Nov, run on the Mac)
+- **Full run, 100 alerts:** first-attempt pass 91%, 92% within one retry, 8% template; correct
+  technique 100% of 96 true attacks; 251 of 251 evidence direction claims right; raw indicator
+  precision 96%; Flesch median 76.4; LLM call 42 s median. 9 of 10 first-attempt failures are
+  role swaps, 7 of them on port scans (the model calls our server the scanner): PortScan is the one
+  weak family (7 of 17 fall back).
+- **Ablation:** without grounding the model gets the technique right 0 times in 96 and cites 88 IDs
+  that do not exist in ATT&CK v20.1; role swaps go from 9 to 39. With grounding but no validator,
+  9% of what users see would be wrong. Production: 0%, for 9 extra calls. The ungrounded answers
+  have the best Flesch score, so readability says nothing about correctness. The 7B row was not run.
+- **Human rating:** 3 manager raters (only 1 non-technical, against the 3–5 planned), 2 analysts.
+  Clarity 3.67 overall, 3.4 from the non-technical rater: **below the 4.0 target**. On the same 5
+  alerts the LLM note beats the template (4.07 vs 3.33). Agreement is low (α 0.09).
+- **Why clarity fell short:** the lowest-rated notes are the ones that copy the style example
+  (two web-attack notes, word for word; a Bot note told to "check if any login worked"). Notes
+  that reuse it average 3.47, the rest 3.95. I added this split to `ae human-ratings` (and a
+  `copies_example` flag to `key.json`, recomputed from the same records; the rebuilt packet is
+  byte-identical otherwise). Flesch correlates *negatively* with rated clarity (Spearman −0.48).
+- The non-technical pool is one person, so the report now shows the LLM-vs-template table for all
+  raters as well, and the success-criteria row gives both means.
+- Raw form exports are kept in `data/human_rating/` (git-ignored): anonymous, but the analysis
+  needs only the aggregates in `reports/human_ratings.*`.
+
+### Next (not in the build plan)
+- Replace the single style example with one per family, or none, and re-rate.
+- A port-scan-specific prompt line on direction (who scans whom), or a deterministic sentence for
+  the roles; the validator already catches the swaps.
+- More non-technical raters; the form can be reused as it is.
+
+## Day 15 — Thu 26 Nov: DPIA, threat model, README
+
+- `docs/threat_model.md`: assets, a data-flow diagram with three trust boundaries (the LLM is its
+  own, as an untrusted component), STRIDE tables in which every mitigation names its code and its
+  test or report, an OWASP LLM Top 10 (2025) mapping, and what is out of scope. Writing it made the
+  residual risks explicit: HS256 shared secret, no token revocation before expiry, the shared
+  dashboard login limit, unsigned pickle model files, the schema owner able to drop the audit
+  trigger, and LLM09 (reasoning that passes fact checks).
+- `docs/DPIA.md` on the ICO template headings: legitimate interests (Art. 6(1)(f), Recital 49),
+  minimisation, no Art. 22 decision, seven risks scored and mitigated with evidence, sign-off for
+  research use only and the conditions for real logs.
+- README: architecture diagram, Results-at-a-glance table generated from the reports, Day 14
+  section, Limitations, Documentation index.

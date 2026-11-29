@@ -11,6 +11,9 @@ from alert_explainer.config import Settings, get_settings
 
 if TYPE_CHECKING:
     from alert_explainer.api.services import Services
+    from alert_explainer.explain.attack_kb import KnowledgeBase
+    from alert_explainer.explain.llm import LLMClient
+    from alert_explainer.explain.retrieve import Retriever
 
 
 def _cmd_etl(raw: Path, processed: Path, reports: Path, docs: Path | None) -> None:
@@ -94,7 +97,6 @@ def _cmd_retrieval_check(
 def _cmd_explain(args: argparse.Namespace, s: Settings) -> None:
     from alert_explainer.explain.attack_kb import load_kb
     from alert_explainer.explain.llm import (
-        LLMClient,
         LLMError,
         OllamaClient,
         RecordingClient,
@@ -206,7 +208,6 @@ def _cmd_privacy_check(args: argparse.Namespace, s: Settings) -> None:
 def _cmd_injection(args: argparse.Namespace, s: Settings) -> None:
     from alert_explainer.explain.llm import (
         CachedClient,
-        LLMClient,
         LLMError,
         OllamaClient,
         ReplayClient,
@@ -402,6 +403,162 @@ def _cmd_vault_rotate(s: Settings) -> None:
     print(f"Re-encrypted {svc.vault.rotate()} vault entries with the first FERNET_KEY")
 
 
+# --------------------------------------------------------------------------- Day 14
+
+
+def _eval_llm(
+    args: argparse.Namespace, s: Settings, responses: Path, model: str | None = None
+) -> LLMClient:
+    """A cached live client (resumable) or a replay of ``responses``."""
+    from alert_explainer.explain.llm import CachedClient, LLMError, OllamaClient, ReplayClient
+
+    name = model or args.ollama_model or s.ollama_model
+    try:
+        if args.llm == "ollama":
+            client = OllamaClient(s.ollama_host, name, s.llm_temperature, s.seed)
+            info = client.check()
+            print(
+                f"Ollama {s.ollama_host}: {info.model} (digest {str(info.digest)[:12]}); cache {responses}"
+            )
+            return CachedClient(client, responses)
+        return ReplayClient(responses, name if (model or args.ollama_model) else None)
+    except LLMError as e:
+        raise SystemExit(f"LLM not available: {e}") from e
+
+
+def _retriever(args: argparse.Namespace, s: Settings, kb: KnowledgeBase) -> Retriever:
+    from alert_explainer.explain.retrieve import Retriever, TechniqueIndex, make_embedder
+
+    index = None
+    if args.embedder != "none":
+        index = TechniqueIndex(
+            kb, make_embedder(args.embedder, kb, s.embedding_model), s.attack_dir
+        )
+    return Retriever(kb, index)
+
+
+def _cache_note(llm: object) -> str:
+    hits, live = getattr(llm, "hits", None), getattr(llm, "live_latencies", None)
+    return (
+        ""
+        if hits is None or live is None
+        else f" ({hits} answers replayed, {len(live)} live calls)"
+    )
+
+
+def _cmd_evaluate(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.explain.attack_kb import load_kb
+    from alert_explainer.explain.run import run_explain
+
+    kb = load_kb(s.attack_dir)
+    alerts = s.data_dir / "alerts" / f"alerts_{args.model}.json"
+    out_dir = s.explanations_dir
+    # Its own cache: the Day 9 recordings were made with an earlier prompt (hash 2fd2ae22).
+    llm = _eval_llm(args, s, out_dir / f"responses_{args.model}_eval.jsonl")
+    retriever = _retriever(args, s, kb)
+    result = run_explain(
+        alerts, kb, llm, out_dir, s.reports_dir, args.model, n=args.n, retriever=retriever,
+        max_attempts=args.max_attempts, tag="eval",
+    )  # fmt: skip
+    _print_metrics(result["metrics"])
+    print(f"LLM{_cache_note(llm)}")
+    tmpl = run_explain(
+        alerts, kb, None, out_dir, s.reports_dir, args.model, n=args.n, retriever=retriever,
+        tag="eval_template",
+    )  # fmt: skip
+    print(f"Template baseline: {tmpl['records_path']}")
+    print(f"Wrote {s.reports_dir / f'explanation_metrics_{args.model}_eval.md'}")
+
+
+def _cmd_ablation(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.explain.ablation import build_ablation, model_slug, run_ungrounded
+    from alert_explainer.explain.attack_kb import load_kb
+    from alert_explainer.explain.evaluate import load_records
+    from alert_explainer.explain.run import run_explain
+
+    kb = load_kb(s.attack_dir)
+    out_dir = s.explanations_dir
+    eval_path = out_dir / f"explanations_{args.model}_eval.jsonl"
+    if not eval_path.exists():
+        raise SystemExit(f"{eval_path} not found; run `ae evaluate --model {args.model}` first")
+    alerts = s.data_dir / "alerts" / f"alerts_{args.model}.json"
+    ungrounded = out_dir / f"ablation_ungrounded_{args.model}.jsonl"
+    extra_models = [m.strip() for m in args.extra_models.split(",") if m.strip()]
+    if args.llm != "none":
+        if not args.skip_ungrounded:
+            llm = _eval_llm(args, s, out_dir / f"responses_{args.model}_ungrounded.jsonl")
+            run_ungrounded(load_records(eval_path), llm, ungrounded)
+            print(f"No-grounding condition{_cache_note(llm)} → {ungrounded}")
+        for name in extra_models:
+            tag = f"eval_{model_slug(name)}"
+            llm = _eval_llm(args, s, out_dir / f"responses_{args.model}_{tag}.jsonl", model=name)
+            result = run_explain(
+                alerts, kb, llm, out_dir, s.reports_dir, args.model, n=args.n,
+                retriever=_retriever(args, s, kb), max_attempts=args.max_attempts, tag=tag,
+            )  # fmt: skip
+            _print_metrics(result["metrics"])
+            print(f"{name}{_cache_note(llm)}")
+    extra = {
+        name: out_dir / f"explanations_{args.model}_eval_{model_slug(name)}.jsonl"
+        for name in extra_models
+    }
+    result = build_ablation(
+        eval_path, out_dir / f"explanations_{args.model}_eval_template.jsonl", ungrounded, extra,
+        alerts, kb, s.reports_dir, args.model,
+    )  # fmt: skip
+    for row in result["conditions"]:
+        m = row["metrics"]
+        print(
+            f"  {row['label']:<60} technique {m['correct_technique_rate']}, invented "
+            f"{m['invented_technique_ids']}, defect {m['shown_with_defect_rate']}, "
+            f"Flesch {m['flesch_median']}"
+        )
+    if result["missing"]:
+        print("  not run yet: " + "; ".join(result["missing"]))
+    print(f"Wrote {s.reports_dir / f'ablation_{args.model}.md'}")
+
+
+def _cmd_human_form(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.explain.evaluate import load_records
+    from alert_explainer.explain.human_rating import build_packet
+
+    path = args.records
+    if path is None:
+        path = s.explanations_dir / f"explanations_{args.model}_eval.jsonl"
+        if not path.exists():
+            path = s.explanations_dir / f"explanations_{args.model}.jsonl"
+    if not path.exists():
+        raise SystemExit(f"{path} not found; run `ae explain` or `ae evaluate` first")
+    out = s.docs_dir / "human_rating"
+    key = build_packet(
+        load_records(path), out, n_manager=args.n, n_pairs=args.pairs, n_analyst=args.analyst,
+        seed=s.seed,
+    )  # fmt: skip
+    print(
+        f"From {path}: {len(key['manager'])} manager items, {len(key['analyst'])} analyst items → "
+        f"{out}/ (create_forms.gs, key.json, items_*.md)"
+    )
+
+
+def _cmd_human_ratings(args: argparse.Namespace, s: Settings) -> None:
+    from alert_explainer.explain.human_rating import run_ratings
+
+    if args.manager_csv is None and args.analyst_csv is None:
+        raise SystemExit("give --manager-csv and/or --analyst-csv (the Google Forms CSV exports)")
+    r = run_ratings(
+        s.docs_dir / "human_rating" / "key.json", args.manager_csv, args.analyst_csv, s.reports_dir
+    )
+    man = r.get("manager")
+    if man:
+        for pool in ("non-technical raters", "all raters"):
+            p = man[pool]
+            print(
+                f"  {pool} ({p['raters']}): clarity {p['clarity']['shown'].get('mean')}, "
+                f"usefulness {p['usefulness']['shown'].get('mean')}"
+            )
+    print(f"Wrote {s.reports_dir / 'human_ratings.md'}")
+
+
 def main(argv: list[str] | None = None) -> None:
     s = get_settings()
     parser = argparse.ArgumentParser(prog="ae", description="Alert Explainer pipeline")
@@ -572,6 +729,59 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
 
+    p = sub.add_parser(
+        "evaluate",
+        help="Day 14: production pipeline on all alerts (cached, resumable) + template baseline",
+    )
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm")
+    p.add_argument("--n", type=int, default=100, help="alerts (all 100 built ones by default)")
+    p.add_argument("--llm", choices=["ollama", "replay"], default="ollama")
+    p.add_argument("--ollama-model", default=None, help="default: OLLAMA_MODEL from .env")
+    p.add_argument("--embedder", choices=["minilm", "tfidf", "none"], default="minilm")
+    p.add_argument("--max-attempts", type=int, default=2)
+
+    p = sub.add_parser(
+        "ablation",
+        help="Day 14: no-grounding / no-validator / template / other-model table → reports/ablation_*",
+    )
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm")
+    p.add_argument("--n", type=int, default=100, help="alerts for --extra-models runs")
+    p.add_argument(
+        "--llm",
+        choices=["ollama", "replay", "none"],
+        default="ollama",
+        help="none = only rebuild the table from what has been run",
+    )
+    p.add_argument("--ollama-model", default=None, help="default: OLLAMA_MODEL from .env")
+    p.add_argument("--extra-models", default="", help="comma-separated Ollama models to compare")
+    p.add_argument(
+        "--skip-ungrounded", action="store_true", help="do not run the no-grounding calls"
+    )
+    p.add_argument("--embedder", choices=["minilm", "tfidf", "none"], default="minilm")
+    p.add_argument("--max-attempts", type=int, default=2)
+
+    p = sub.add_parser(
+        "human-form", help="Day 14: rating packet + Google Apps Script → docs/human_rating/"
+    )
+    p.add_argument("--model", choices=["lgbm", "mlp"], default="lgbm")
+    p.add_argument(
+        "--records", type=Path, default=None, help="default: the evaluate run, else Day 9"
+    )
+    p.add_argument("--n", type=int, default=20, help="manager views as shown")
+    p.add_argument("--pairs", type=int, default=5, help="template twins for the LLM comparison")
+    p.add_argument("--analyst", type=int, default=10, help="analyst views")
+
+    p = sub.add_parser(
+        "human-ratings", help="Day 14: analyse the forms' CSV exports → reports/human_ratings.*"
+    )
+    p.add_argument("--manager-csv", type=Path, default=None)
+    p.add_argument("--analyst-csv", type=Path, default=None)
+
+    p = sub.add_parser(
+        "results-summary", help="Day 14: blueprint §2 table → reports/results_summary.md"
+    )
+    p.add_argument("--readme", action="store_true", help="also rewrite README's results block")
+
     args = parser.parse_args(argv)
 
     if args.command == "etl":
@@ -672,6 +882,21 @@ def main(argv: list[str] | None = None) -> None:
         m = run_eval(path, s.data_dir / "alerts" / f"alerts_{args.model}.json", s.reports_dir, name)
         _print_metrics(m)
         print(f"Wrote {s.reports_dir / f'explanation_metrics_{name}.md'}")
+    elif args.command == "evaluate":
+        _cmd_evaluate(args, s)
+    elif args.command == "ablation":
+        _cmd_ablation(args, s)
+    elif args.command == "human-form":
+        _cmd_human_form(args, s)
+    elif args.command == "human-ratings":
+        _cmd_human_ratings(args, s)
+    elif args.command == "results-summary":
+        from alert_explainer.config import PROJECT_ROOT
+        from alert_explainer.results import write_summary
+
+        rows = write_summary(s.reports_dir, PROJECT_ROOT / "README.md" if args.readme else None)
+        met = [r.met for r in rows if r.met is not None]
+        print(f"{sum(met)}/{len(met)} targets met → {s.reports_dir / 'results_summary.md'}")
     elif args.command == "privacy-check":
         _cmd_privacy_check(args, s)
     elif args.command == "vault-rotate":

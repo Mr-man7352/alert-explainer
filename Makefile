@@ -1,4 +1,4 @@
-.PHONY: injection injection-live injection-replay security ui seed-demo setup lint format test test-postgres db-up db-down migrate api up privacy-check load-alerts audit-verify retention etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations
+.PHONY: evaluate ablation ablation-table human-form human-ratings results-summary injection injection-live injection-replay security ui seed-demo setup lint format test test-postgres db-up db-down migrate api up privacy-check load-alerts audit-verify retention etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations
 
 setup:            ## install deps and git hooks
 	uv sync
@@ -122,3 +122,23 @@ seed-demo:        ## Day 13: demo users (AE_DEMO_PASSWORD) + the LightGBM alerts
 
 ui:               ## Day 13: the dashboard on http://localhost:8501 (needs `make api`)
 	uv run streamlit run src/alert_explainer/ui/dashboard.py
+
+EXTRA_MODELS ?=
+
+evaluate:         ## Day 14: all 100 alerts, production pipeline + template baseline (~1-1.5 h, resumable)
+	uv run ae evaluate --model lgbm
+
+ablation:         ## Day 14: no-grounding calls (~1 h, resumable) + reports/ablation_lgbm.md
+	uv run ae ablation --model lgbm $(if $(EXTRA_MODELS),--extra-models "$(EXTRA_MODELS)")
+
+ablation-table:   ## Day 14: rebuild the ablation table from what has run (no model calls)
+	uv run ae ablation --model lgbm --llm none $(if $(EXTRA_MODELS),--extra-models "$(EXTRA_MODELS)")
+
+human-form:       ## Day 14: docs/human_rating/ (Google Apps Script that builds the rating forms)
+	uv run ae human-form --model lgbm
+
+human-ratings:    ## Day 14: make human-ratings MANAGER_CSV=... [ANALYST_CSV=...] -> reports/human_ratings.md
+	uv run ae human-ratings $(if $(MANAGER_CSV),--manager-csv "$(MANAGER_CSV)") $(if $(ANALYST_CSV),--analyst-csv "$(ANALYST_CSV)")
+
+results-summary:  ## Day 14: blueprint section 2 table -> reports/results_summary.md and README
+	uv run ae results-summary --readme

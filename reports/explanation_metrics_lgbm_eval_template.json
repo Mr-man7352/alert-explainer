@@ -1,0 +1,85 @@
+{
+  "generated_at": "2026-11-29T20:04:39+00:00",
+  "n_alerts": 100,
+  "llm": null,
+  "prompt_version": "day9-v2",
+  "prompt_hash": "8c6e55af868aaf15",
+  "shown": {
+    "template": 100
+  },
+  "fallback_rate": 1.0,
+  "validator": {
+    "n_alerts_with_llm": 0,
+    "first_attempt_pass_rate": null,
+    "pass_rate_within_budget": null,
+    "first_attempt_failures": {},
+    "all_attempt_failures": {},
+    "shown_pass_rate": 1.0
+  },
+  "faithfulness": {
+    "parsed_llm_outputs": 0,
+    "indicators_mentioned": 0,
+    "indicator_precision": null,
+    "outputs_with_only_known_indicators": null,
+    "direction_claims": 0,
+    "direction_accuracy": null
+  },
+  "technique": {
+    "n_true_attacks": 96,
+    "n_benign_false_positives": 4,
+    "correct_rate_shown": 1.0,
+    "ceiling": 1.0,
+    "correct_rate_llm_first_attempt": null
+  },
+  "readability": {
+    "all_shown": {
+      "n": 100,
+      "copies_example_sentence": 0.0,
+      "flesch_mean": 69.6,
+      "flesch_median": 73.9,
+      "share_plain_english": 0.97,
+      "what_happened_words_median": 30.0
+    },
+    "template_shown": {
+      "n": 100,
+      "copies_example_sentence": 0.0,
+      "flesch_mean": 69.6,
+      "flesch_median": 73.9,
+      "share_plain_english": 0.97,
+      "what_happened_words_median": 30.0
+    }
+  },
+  "latency_s": {
+    "llm_call_median": null,
+    "llm_call_p90": null,
+    "llm_calls_timed": 0,
+    "llm_calls_replayed": 0,
+    "per_alert_median": 0.002
+  },
+  "per_family": {
+    "Bot": {
+      "n": 16,
+      "template": 16
+    },
+    "BruteForce": {
+      "n": 17,
+      "template": 17
+    },
+    "DDoS": {
+      "n": 17,
+      "template": 17
+    },
+    "DoS": {
+      "n": 17,
+      "template": 17
+    },
+    "PortScan": {
+      "n": 17,
+      "template": 17
+    },
+    "WebAttack": {
+      "n": 16,
+      "template": 16
+    }
+  }
+}

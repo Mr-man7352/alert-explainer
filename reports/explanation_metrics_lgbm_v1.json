@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-22T18:30:54+00:00",
+  "generated_at": "2026-11-26T20:18:14+00:00",
   "n_alerts": 20,
   "llm": {
     "backend": "ollama",
@@ -74,6 +74,8 @@
   "latency_s": {
     "llm_call_median": 53.438,
     "llm_call_p90": 71.227,
+    "llm_calls_timed": 21,
+    "llm_calls_replayed": 0,
     "per_alert_median": 56.213
   },
   "per_family": {

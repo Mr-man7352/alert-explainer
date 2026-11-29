@@ -1,0 +1,114 @@
+{
+  "generated_at": "2026-11-29T20:04:37+00:00",
+  "n_alerts": 100,
+  "llm": {
+    "backend": "ollama",
+    "model": "qwen2.5:3b-instruct",
+    "digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+    "temperature": 0.1,
+    "seed": 42
+  },
+  "prompt_version": "day9-v2",
+  "prompt_hash": "8c6e55af868aaf15",
+  "shown": {
+    "llm": 92,
+    "template": 8
+  },
+  "fallback_rate": 0.08,
+  "validator": {
+    "n_alerts_with_llm": 100,
+    "first_attempt_pass_rate": 0.91,
+    "pass_rate_within_budget": 0.92,
+    "first_attempt_failures": {
+      "indicators": 1,
+      "role": 9
+    },
+    "all_attempt_failures": {
+      "indicators": 6,
+      "role": 17
+    },
+    "shown_pass_rate": 1.0
+  },
+  "faithfulness": {
+    "parsed_llm_outputs": 109,
+    "indicators_mentioned": 168,
+    "indicator_precision": 0.9643,
+    "outputs_with_only_known_indicators": 0.945,
+    "direction_claims": 251,
+    "direction_accuracy": 1.0
+  },
+  "technique": {
+    "n_true_attacks": 96,
+    "n_benign_false_positives": 4,
+    "correct_rate_shown": 1.0,
+    "ceiling": 1.0,
+    "correct_rate_llm_first_attempt": 1.0
+  },
+  "readability": {
+    "all_shown": {
+      "n": 100,
+      "copies_example_sentence": 0.59,
+      "flesch_mean": 69.6,
+      "flesch_median": 76.4,
+      "share_plain_english": 0.71,
+      "what_happened_words_median": 16.0
+    },
+    "llm_shown": {
+      "n": 92,
+      "copies_example_sentence": 0.6413,
+      "flesch_mean": 69.3,
+      "flesch_median": 77.3,
+      "share_plain_english": 0.6848,
+      "what_happened_words_median": 14.0
+    },
+    "template_shown": {
+      "n": 8,
+      "copies_example_sentence": 0.0,
+      "flesch_mean": 72.6,
+      "flesch_median": 73.9,
+      "share_plain_english": 1.0,
+      "what_happened_words_median": 34.0
+    }
+  },
+  "latency_s": {
+    "llm_call_median": 42.196,
+    "llm_call_p90": 52.006,
+    "llm_calls_timed": 109,
+    "llm_calls_replayed": 0,
+    "per_alert_median": 42.619
+  },
+  "per_family": {
+    "Bot": {
+      "n": 16,
+      "llm_first_pass": 15,
+      "llm": 15,
+      "template": 1
+    },
+    "BruteForce": {
+      "n": 17,
+      "llm_first_pass": 16,
+      "llm": 17
+    },
+    "DDoS": {
+      "n": 17,
+      "llm_first_pass": 17,
+      "llm": 17
+    },
+    "DoS": {
+      "n": 17,
+      "llm_first_pass": 17,
+      "llm": 17
+    },
+    "PortScan": {
+      "n": 17,
+      "llm_first_pass": 10,
+      "llm": 10,
+      "template": 7
+    },
+    "WebAttack": {
+      "n": 16,
+      "llm_first_pass": 16,
+      "llm": 16
+    }
+  }
+}

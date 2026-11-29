@@ -49,6 +49,9 @@ class Attempt(_Frozen):
     raw: str
     latency_s: float
     validation: ValidationResult
+    # Answered from recorded responses (``CachedClient``): its latency is not a model call's, so
+    # the evaluation leaves it out of the latency figures.
+    cached: bool = False
 
 
 class LLMMeta(_Frozen):
@@ -130,6 +133,7 @@ class Explainer:
                     raw=raw[:MAX_RAW_CHARS],
                     latency_s=round(time.perf_counter() - a0, 3),
                     validation=result,
+                    cached=bool(getattr(self.llm, "last_hit", False)),
                 )
             )
             if result.passed and expl is not None:
