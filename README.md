@@ -8,13 +8,14 @@ English at two levels: a short **manager view** (what happened, how serious, wha
 before the LLM sees them, the API is authenticated and role-based, every action is audit-logged, and a
 prompt-injection suite runs in CI.
 
-> **Status (26 Nov 2026):** all 15 build days of code and documents done. Detection (LightGBM and a
-> PyTorch MLP), grounded two-level LLM explanations behind an output validator, pseudonymisation
-> with an encrypted vault, an authenticated, role-based and audit-logged API and dashboard, a
-> prompt-injection suite in CI, the **full evaluation with ablations and a human-rating study
-> (Day 14)**, and a **DPIA and STRIDE threat model (Day 15)**. The human clarity target (≥ 4.0) was
-> not met (3.67 from 3 raters); the reason is in the Day 14 results. The results against the success
-> criteria are in [Results at a glance](#results-at-a-glance); the build log is `docs/devlog.md`.
+> **Status (1 Dec 2026):** all 17 build days done. Detection (LightGBM and a PyTorch MLP), grounded
+> two-level LLM explanations behind an output validator, pseudonymisation with an encrypted vault,
+> an authenticated, role-based and audit-logged API and dashboard, a prompt-injection suite in CI,
+> the full evaluation with ablations and a human-rating study (Day 14), a DPIA and STRIDE threat
+> model (Day 15), and a **4-page ACL-style report, [`docs/report.pdf`](docs/report.pdf) (Day 16)**.
+> The human clarity target (≥ 4.0) was not met (3.67 from 3 raters); the reason is in the Day 14
+> results. The results against the success criteria are in [Results at a glance](#results-at-a-glance);
+> the build log is `docs/devlog.md`.
 
 ## Design principles
 
@@ -43,7 +44,7 @@ flowchart LR
     I --> J[Pseudonymiser<br/>Presidio + deny-lists + regex net]
     J --> K[ATT&CK retrieval<br/>mapping table + MiniLM fallback]
     K --> L[Local LLM<br/>Ollama, JSON-schema output]
-    L --> M{Validator<br/>10 checks}
+    L --> M{Validator<br/>11 checks}
     M -->|pass| N[(PostgreSQL<br/>alerts, explanations: tokens only)]
     M -->|fail: retry once, then| O[Template explanation]
     O --> N
@@ -115,6 +116,9 @@ make ablation EXTRA_MODELS=qwen2.5:7b-instruct   # optional: a larger model (16 
 make human-form         # docs/human_rating/create_forms.gs: builds the rating forms in Google Forms
 make human-ratings MANAGER_CSV=~/Downloads/manager.csv ANALYST_CSV=~/Downloads/analyst.csv
 make results-summary    # the success-criteria table below, from reports/*.json
+
+# Day 16: the 4-page report (needs pdflatex + bibtex, e.g. `brew install --cask mactex-no-gui`)
+make report             # docs/report/report.tex -> docs/report.pdf
 ```
 
 | Command | Output |
@@ -266,7 +270,7 @@ models: trained on Mon–Wed only, a detector meets every Thu–Fri attack type 
 **Explanations** (Days 8–9; 20 LightGBM alerts, `qwen2.5:3b-instruct` via Ollama on a Mac GPU).
 Every explanation shown passes the validator by construction (the template is the fallback), so the
 honest numbers are the LLM's first-attempt pass rate, what its raw outputs get wrong, and the
-fallback rate. All columns use the final validator (10 checks), re-run over the stored outputs with
+fallback rate. All columns use the final validator (11 checks), re-run over the stored outputs with
 `ae eval-explanations`.
 
 | Metric | Prompt v1 | Prompt v2 | Template only |
@@ -502,7 +506,8 @@ tests/api/                                   auth/JWT, role matrix, alert views 
 tests/injection/                             cases.yaml (54 cases), fixture alerts + ATT&CK subset,
                                              responses.jsonl (recorded local-model answers), the suite
 tests/ui/                                    API client; dashboard via Streamlit AppTest
-docs/       devlog.md  data_card.md  severity_rules.md  DPIA.md  threat_model.md
+docs/       devlog.md  data_card.md  severity_rules.md  DPIA.md  threat_model.md  report.pdf
+            report/ (LaTeX source of the report: report.tex, refs.bib, ACL style files)
             human_rating/ (rating forms script, item key, the items raters see)
 ```
 
@@ -532,6 +537,7 @@ docs/       devlog.md  data_card.md  severity_rules.md  DPIA.md  threat_model.md
 
 | Document | Contents |
 |---|---|
+| [`docs/report.pdf`](docs/report.pdf) | 4-page ACL-style technical report: system, experiments, ablations, injection and human-rating results, limitations, ethics (source in `docs/report/`, build with `make report`) |
 | [`docs/threat_model.md`](docs/threat_model.md) | STRIDE threat model: assets, trust boundaries, every threat with its mitigation, test and residual risk; OWASP LLM Top 10 mapping |
 | [`docs/DPIA.md`](docs/DPIA.md) | Data protection impact assessment (ICO template headings) |
 | [`docs/data_card.md`](docs/data_card.md) | Dataset, cleaning steps and counts, known problems |

@@ -30,3 +30,7 @@ models/*
 # Personal planning notes: kept locally, not in the public repo
 docs/Alert_Explainer_Blueprint.md
 docs/man.md
+
+# LaTeX build output and page previews for the report
+docs/report/build/
+docs/report/_preview/

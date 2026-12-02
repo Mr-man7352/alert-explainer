@@ -770,3 +770,29 @@ paths and one role-confusion path in the Day 11 validator, all closed.
   research use only and the conditions for real logs.
 - README: architecture diagram, Results-at-a-glance table generated from the reports, Day 14
   section, Limitations, Documentation index.
+
+## Day 16 — Tue 1 Dec: the 4-page report
+
+- `docs/report/report.tex` on the official ACL style files (`acl-org/acl-style-files`, final mode);
+  `make report` builds `docs/report.pdf` (pdflatex + bibtex, build files in the git-ignored
+  `docs/report/build/`). Four pages of content, then Limitations, Ethics Statement and references,
+  which ACL does not count towards the limit.
+- Sections follow blueprint §16: introduction and contributions, related work (CIC-IDS2017 and its
+  errors, explainable IDS and LLM explanations, prompt injection), system, experimental setup,
+  results, conclusion. One TikZ figure (the request flow, with the LLM marked as the only
+  untrusted box) and three tables (detection, explanation ablations, injection).
+- Every number is copied from `reports/*.json` or the README tables built from them; none is
+  typed from memory. The abstract states the missed clarity target (3.67 against 4.0) and why.
+- Found on the way: the README still said the validator has 10 checks. It has 11 since Day 12
+  (the echo check). Fixed in the README diagram and the Day 9 note.
+- 14 references, each checked against the publisher or arXiv page; page numbers are left out
+  where I could not confirm them.
+- Cutting to four pages meant choosing one message per section. The two findings worth the space:
+  grounding does the work for techniques and the validator does the work for facts (the ablation
+  table), and a worst-case model is a better test oracle for injection than the real model, which
+  ignores most attacks on its own.
+
+## Day 17 — Tue 1 Dec: application
+
+- CV and cover letter for the Essex × Centerprise KTP (REQ10407) updated with the real numbers from
+  `reports/results_summary.md` and a link to the report (kept outside this repo).

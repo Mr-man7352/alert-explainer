@@ -1,4 +1,4 @@
-.PHONY: evaluate ablation ablation-table human-form human-ratings results-summary injection injection-live injection-replay security ui seed-demo setup lint format test test-postgres db-up db-down migrate api up privacy-check load-alerts audit-verify retention etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations
+.PHONY: evaluate ablation ablation-table human-form human-ratings results-summary injection injection-live injection-replay security ui seed-demo setup lint format test test-postgres db-up db-down migrate api up privacy-check load-alerts audit-verify retention etl split train-lgbm bench-mlp train-mlp cross-day compare pipeline demo inventory build-alerts severity-table attack-kb retrieval-check alerts explain explain-template eval-explanations report
 
 setup:            ## install deps and git hooks
 	uv sync
@@ -142,3 +142,11 @@ human-ratings:    ## Day 14: make human-ratings MANAGER_CSV=... [ANALYST_CSV=...
 
 results-summary:  ## Day 14: blueprint section 2 table -> reports/results_summary.md and README
 	uv run ae results-summary --readme
+
+report:           ## Day 16: docs/report/report.tex -> docs/report.pdf (needs pdflatex + bibtex, e.g. MacTeX)
+	cd docs/report && mkdir -p build && \
+	  pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build report.tex >/dev/null && \
+	  (cd build && BIBINPUTS=.. BSTINPUTS=.. bibtex report >/dev/null) && \
+	  pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build report.tex >/dev/null && \
+	  pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build report.tex >/dev/null && \
+	  cp build/report.pdf ../report.pdf && echo "docs/report.pdf: $$(pdfinfo ../report.pdf 2>/dev/null | grep Pages || echo built)"

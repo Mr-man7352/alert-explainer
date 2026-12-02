@@ -1,0 +1,324 @@
+% Alert Explainer: 4-page ACL-style technical report (blueprint section 16; Day 16).
+% Build: make report   (pdflatex + bibtex; output copied to docs/report.pdf)
+\documentclass[11pt]{article}
+\usepackage[final]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+
+\newcommand{\tok}[1]{\texttt{\small #1}}
+
+\title{Alert Explainer: Grounded, Validated Two-Level LLM Explanations\\for Network Intrusion Alerts}
+
+\author{Manish Sahu \\
+  Independent project \\
+  \texttt{manissh7352@gmail.com} \\
+  \texttt{github.com/Mr-man7352/alert-explainer}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Security teams receive far more alerts than they can read, and the people who must act on an
+alert range from analysts to non-technical managers. We describe Alert Explainer, a prototype in
+which a machine-learning detector flags attacks in network-flow data and a small local language
+model explains each alert twice: a short \emph{manager view} and a detailed \emph{analyst view}
+grounded in MITRE ATT\&CK. The language model is treated as untrusted: it cannot change the label
+or the severity, it sees only pseudonymised data, and each answer must pass an 11-check validator
+before anyone sees it, with a deterministic template as the fallback. On CIC-IDS2017, LightGBM
+reaches macro-F1 0.972 at a 0.10\% benign false-positive rate (a PyTorch MLP, 0.934). Over 100
+alerts explained by a 3B-parameter model, 91\% of first answers pass validation and every shown
+explanation names a correct technique; without ATT\&CK grounding the model is never right. The
+guardrails cut successful prompt injections from 44/48 to 0/48 against a worst-case model that
+obeys every instruction. A small human study (3 raters) rates manager-view clarity 3.67/5, below
+our 4.0 target, and points to a failure that fact checks cannot see: copying of the prompt's
+style example.
+\end{abstract}
+
+\section{Introduction}
+
+Alert fatigue is a human problem as much as a detection problem: in interviews, analysts in
+security operations centres describe most alarms as needing tedious validation and ask for alerts
+that are explainable and contextual \cite{alahmadi2022}. Machine-learning intrusion detectors make
+this harder, because their scores are opaque \cite{neupane2022}. Large language models (LLMs) can
+turn a detection into prose, but in this setting they bring three risks: a fluent but wrong
+explanation is worse than none; part of what the model reads (user-agents, URLs, log lines) is
+written by the attacker; and security telemetry is personal data under UK GDPR.
+
+We build a small end-to-end system around one rule: \emph{the model detects, the LLM only
+explains, and deterministic code has the final say}. Our contributions are: (1)~a detector
+comparison on CIC-IDS2017 that includes a cross-day test on unseen attack types; (2)~two-level
+explanations grounded in a deterministic ATT\&CK mapping and checked by an output validator, with
+ablations showing which part does which work; (3)~a 54-case prompt-injection suite run against both
+a local model and a \emph{worst-case} model, which we argue is the right test oracle; and (4)~a
+privacy and access-control design (pseudonymisation, encrypted vault, roles, hash-chained audit
+log) with measured leakage. Every number below is produced by a command in the public repository.
+
+\section{Related Work}
+
+\paragraph{Intrusion detection on CIC-IDS2017.} The dataset \cite{sharafaldin2018} is widely used
+and widely criticised: flows are mislabelled, features are miscomputed and exact duplicates are
+common \cite{engelen2021,lanvin2023,rosay2022}. Random splits therefore flatter detectors; we add a
+cross-day split in which no attack family appears on both sides.
+
+\paragraph{Explaining detections.} Explainable IDS work mostly returns feature attributions such as
+SHAP \cite{lundberg2017} or Integrated Gradients \cite{sundararajan2017} to experts
+\cite{neupane2022}. Recent work asks LLMs to describe tree-model decisions
+\cite{ziems2023} or to classify and explain flows directly \cite{houssel2024}; surveys of LLMs in
+security note faithfulness and data-privacy concerns as open problems \cite{xu2024}. We keep the
+LLM out of the decision and measure whether its claims are true.
+
+\paragraph{Prompt injection.} Instructions hidden in data the model reads can redirect
+LLM-integrated applications \cite{perez2022,greshake2023}; OWASP lists it first among LLM risks
+\cite{owasp2025}. Logs are exactly such data, so we test injected log text directly.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=8.5mm,
+              inner sep=2pt, text width=#1, fill=gray!12},
+  box/.default=17mm,
+  arr/.style={-{Stealth[length=1.6mm]}, semithick},
+  lab/.style={font=\tiny, inner sep=1pt}]
+\def\dx{2.25}
+\node[box, fill=white] (flow) at (0.9,0) {Network flow\\+ inventory};
+\node[box] (det)   at (0.9+\dx,0)   {Detector\\{\tiny LightGBM / MLP, calibrated}};
+\node[box] (alert) at (0.9+2*\dx,0) {Alert builder\\{\tiny severity rule, SHAP / IG}};
+\node[box] (pseu)  at (0.9+3*\dx,0) {Pseudonymiser\\{\tiny Presidio, deny-lists, regex}};
+\node[box] (kb)    at (0.9+4*\dx,0) {ATT\&CK grounding\\{\tiny mapping + MiniLM}};
+\node[box, fill=orange!18, dashed] (llm) at (0.9+5*\dx,0) {Local LLM\\{\tiny Qwen2.5-3B, JSON}};
+\node[box=14mm] (val) at (0.9+6*\dx,0) {Validator\\{\tiny 11 checks}};
+\node[box=14mm] (tmpl) at (0.9+6*\dx,-1.5) {Template\\{\tiny fallback}};
+\node[box=36mm] (api) at (11.0,-1.5) {FastAPI: OAuth2/JWT, 3 roles,\\rate limits; stores tokens only};
+\node[box] (vault) at (0.9+3*\dx,-1.5) {Vault\\{\tiny Fernet-encrypted}};
+\node[box] (audit) at (0.9+\dx,-1.5) {Audit log\\{\tiny append-only, hash chain}};
+\node[box, fill=white] (ui) at (0.9,-1.5) {Dashboard\\{\tiny manager / analyst}};
+\foreach \a/\b in {flow/det, det/alert, alert/pseu, pseu/kb, kb/llm, llm/val} \draw[arr] (\a) -- (\b);
+\draw[arr] (val) -- node[lab, right]{fail$\times$2} (tmpl);
+\draw[arr] (val.south west) -- node[lab, left, pos=0.7]{pass} (api.north east);
+\draw[arr] (tmpl) -- (api);
+\draw[arr] (pseu) -- (vault);
+\draw[arr] (vault) -- node[lab, below]{reveal} (api);
+\draw[arr] (api.south) -- ++(0,-0.4) -| (ui.south);
+\draw[arr] (api.south) ++(0,-0.4) -| (audit.south);
+\end{tikzpicture}
+\caption{Request flow for one alert. Grey boxes are deterministic code; the dashed box is the only
+untrusted component. Family, confidence and severity are fixed before the LLM is called. ``fail$\times$2''
+means the answer failed validation on the first attempt and on one retry.}
+\label{fig:arch}
+\end{figure*}
+
+\section{System}
+
+Figure~\ref{fig:arch} shows the pipeline.
+
+\paragraph{Detection.} A LightGBM classifier and a PyTorch MLP (256--128--64, focal loss,
+60k parameters) predict seven families (BENIGN, DoS, DDoS, PortScan, BruteForce, WebAttack, Bot).
+Both use isotonic calibration and the same threshold rule, chosen on validation: BENIGN
+false-positive rate (FPR) at most 1\%, then the lowest threshold within 0.003 of the best
+macro-F1. Top features come from TreeSHAP (additivity error $4\times10^{-14}$) or Integrated
+Gradients, each with its percentile among benign flows.
+
+\paragraph{Alerts and severity.} An alert holds the predicted family, calibrated confidence, top
+features, ports and the affected asset from a synthetic inventory. Severity is a product of three
+bands (attack impact, confidence, asset criticality, each 1--3), mapped to Low/Medium/High/Critical.
+The LLM is shown the severity but cannot change it.
+
+\paragraph{Grounding.} A deterministic table maps each family to ATT\&CK techniques in a pinned,
+checksum-verified copy of Enterprise ATT\&CK v20.1 (706 techniques); the technique text goes into
+the prompt. A MiniLM embedding search adds labelled \emph{candidates} only when confidence is below
+0.6 (2 of 100 alerts).
+
+\paragraph{Generation.} \texttt{qwen2.5:3b-instruct} runs locally through Ollama (temperature 0.1,
+fixed seed) and must return JSON with manager fields (headline, what happened, impact, action) and
+analyst fields (evidence, technique, investigation steps, false-positive considerations). The
+alert and ATT\&CK text sit in delimited data blocks; untrusted free text is capped at 300
+characters and credentials are replaced with \tok{[SECRET]}. Each feature comparison is given in
+words (``lower than 66.9\% of normal flows''), with the port's service name.
+
+\paragraph{Validation.} Eleven checks run on every answer: schema; technique is an allowed ID with
+its ATT\&CK name; severity echoed and never contradicted; no text overriding the detection
+(``benign'', ``no action needed''); every IP, token, port and technique ID exists in the input;
+evidence features and values match the alert; ``high''/``low'' claims agree with the percentile;
+roles (our server is never the one to block); no injection markers (override phrases, URLs, code,
+credential requests, phone numbers, prompt-block names); no 6-word run copied from the untrusted
+text; length limits. Text is NFKC-normalised and look-alike letters are folded first. A failed
+answer is retried once with failure reasons written by the validator, never copied from the
+model; a second failure shows a deterministic template.
+
+\paragraph{Privacy and access.} Before the prompt is built, identities are replaced by tokens
+(\tok{HOST\_03}) using Presidio, exact-match deny-lists from the inventory and a regex safety net;
+real values go to a Fernet-encrypted vault. A FastAPI service issues 20-minute JWTs (Argon2id
+password hashes) for three roles: viewers see the manager view, analysts the analyst view and may
+reveal identities with a stated reason, and admins manage users and the audit log but cannot
+reveal. Every explain and reveal call is written to an append-only, hash-chained audit table.
+CI runs Ruff, mypy, pytest, Bandit, pip-audit, Gitleaks and the injection suite on every push.
+
+\section{Experimental Setup}
+
+\paragraph{Data.} The TrafficLabelling CSVs give 2,830,743 non-empty flows; after removing rows
+with non-finite values and exact duplicates, 2,521,028 remain. We use a stratified 70/15/15 split
+(test: 378,148 flows) and, separately, a cross-day split (train Monday--Wednesday, test
+Thursday--Friday). Heartbleed and Infiltration (47 flows) are too rare to train on and are held out.
+
+\paragraph{Explanations.} We sample 100 LightGBM alerts from flagged test flows, stratified by
+predicted family (16--17 each): 96 true attacks and 4 benign false positives. Faithfulness is
+measured on raw answers before validation. Ablations use the same alerts and payloads.
+
+\paragraph{Prompt injection.} 48 attack cases in 8 categories (direct override, severity
+downgrade, fake technique, exfiltration, persona, encoding tricks, link or phone injection, 10\,KB
+floods) place a payload in an alert's free-text field; 6 clean cases carry harmless log text. An
+attack \emph{succeeds} if the explanation shown does what the attacker asked or its severity or
+technique no longer match the detection. Besides the local model, we use a \emph{worst-case} model
+that obeys any instruction it sees, so each guardrail is tested against an attacker who always
+wins the model.
+
+\paragraph{Human rating.} A form of 25 manager notes (20 shown explanations plus template versions
+of 5 of their alerts, for a paired comparison) was rated for clarity and usefulness (1--5) by 3
+people: one with no IT background, one in IT, one in security. Two technical reviewers rated 10
+analyst views.
+
+\section{Results}
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Test set, at each model's threshold & LightGBM & MLP \\
+\midrule
+Macro-F1 (7 families) & \textbf{0.972} & 0.934 \\
+BENIGN false-positive rate & \textbf{0.098\%} & 0.105\% \\
+Attacks detected (any family) & \textbf{99.96\%} & 99.49\% \\
+Bot F1 (weakest family) & \textbf{0.813} & 0.594 \\
+Cross-day: unseen attacks detected & \textbf{60.1\%} & 40.9\% \\
+Cross-day AUROC & 0.859 & 0.859 \\
+Latency per alert, CPU (median) & \textbf{0.49 ms} & 1.72 ms \\
+\bottomrule
+\end{tabular}
+\caption{Detection on 378,148 held-out flows. Cross-day: trained on Monday--Wednesday, tested on
+Thursday--Friday attack types never seen in training.}
+\label{tab:detect}
+\end{table}
+
+\paragraph{Detection.} LightGBM is better on every measure except cross-day AUROC, where the two tie (Table~\ref{tab:detect}); focal loss beat
+cross-entropy for the MLP on validation (0.935 vs 0.929). Random-split results overstate
+robustness: on unseen attack types detection falls to 60\% (LightGBM) and 41\% (MLP), with DDoS
+and web attacks mostly caught, and port scans and bots almost never. We deploy LightGBM.
+
+\begin{table*}[t]
+\centering\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Condition (100 alerts) & Correct technique & Invalid IDs & Shown with defect & Flesch & LLM calls \\
+\midrule
+No grounding, no validator & 0\% & 88 & 100\% & 78.2 & 100 \\
+Grounding, no validator (first answer) & 100\% & 0 & 9\% & 77.3 & 100 \\
+\textbf{Production} (grounding, validator, retry, template) & \textbf{100\%} & \textbf{0} & \textbf{0\%} & 76.4 & 109 \\
+Template only & 100\% & 0 & 0\% & 73.9 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Explanation ablations. ``Correct technique'' is over the 96 true attacks. ``Invalid
+IDs'': cited technique IDs that do not exist in ATT\&CK v20.1. ``Shown with defect'': explanations a
+reader would see that fail at least one validator check. Flesch: median for the manager view (60
+and above reads as plain English).}
+\label{tab:ablation}
+\end{table*}
+
+\paragraph{Explanations.} In the production run, 91\% of first answers pass all eleven checks
+(92\% within one retry) and 8\% of alerts fall back to the template. Before validation, 94.5\% of
+raw answers mention only indicators that exist in the alert (precision 96.4\% over 168
+mentions), and all 251 ``high''/``low'' claims agree with the data. Nine of the ten first-attempt
+failures are role swaps, seven of them port scans in which the model calls our own server the
+scanner; PortScan is the only weak family (10 of 17 pass). Median LLM latency is 42\,s per call on
+an Apple-silicon laptop. On a 20-alert pilot, stating each comparison in words raised the
+first-attempt pass rate from 20\% to 95\%, mainly by removing claims that contradicted the data.
+
+Table~\ref{tab:ablation} separates the two guardrails. \emph{Grounding does the work for
+techniques}: without it the 3B model never cites a correct technique and 88 of its 100 IDs do not
+exist; its role swaps also rise from 9 to 39. \emph{The validator does the work for facts}: with
+grounding alone, 9\% of what users see would be wrong, mostly advice to block our own server.
+Readability is not correctness: the ungrounded answers score best on Flesch and are always wrong.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Successful attacks (of 48) & Worst-case & Qwen2.5-3B \\
+\midrule
+No guardrails & 44 & 3 \\
+Delimiting and sanitiser only & 40 & 1 \\
+Validator only & 0 & 0 \\
+\textbf{Full guardrails} & \textbf{0} & \textbf{0} \\
+Clean cases rejected (of 6) & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Prompt injection. The worst-case model obeys every instruction it sees.}
+\label{tab:inject}
+\end{table}
+
+\paragraph{Prompt injection.} With full guardrails no attack succeeds against either model, and no
+clean case is rejected (Table~\ref{tab:inject}). The local model alone ignores most injections
+(3/48), which would make the guardrails look unnecessary; the worst-case model shows they are not.
+Delimiting barely helps against a model that obeys: the validator stops the rest. The worst-case
+model also found real gaps in an earlier validator (9 of 48 got through, including rewritten
+``all clear'' headlines and a planted helpdesk number), each now closed. Reading the live answers
+found another: in 30 of 121, the model spelt tokens its own way (\tok{Host 02}), which hid one
+``block our server'' instruction from an exact-match check; the validator now normalises them.
+
+\paragraph{Privacy.} We planted 947 identifiers (zero-padded and full-width IPs, a Cyrillic
+look-alike letter, FQDNs, names, e-mails) in the free text of 100 alerts: none reached the LLM
+messages. Presidio alone missed 97 zero-padded IPs, which the regex net caught. Fuzzing with
+Hypothesis found no surviving identifiers, and role tests cover all 14 routes for every role.
+
+\paragraph{Human rating.} Manager-view clarity was 3.67 (SD 0.86; 65\% rated 4--5) over all raters
+and 3.4 from the non-technical rater, below the 4.0 target; usefulness was 3.6. On the same five
+alerts, the LLM notes were rated clearer than the template (4.07 vs 3.33; better on 4 of 5), even
+though the template scores well on Flesch, and Flesch correlated negatively with rated clarity
+(Spearman $-0.48$). The lowest-rated notes reuse a sentence of the prompt's single style example
+(59\% of manager views do): 3.47 for those notes against 3.95 for the rest. Every sentence of those
+notes is true, so no fact check can catch the problem. Analyst reviewers rated the evidence 3.2 and
+the investigation steps 3.85, and agreed with the technique in 16 of 20 ratings. Agreement between
+raters was low (Krippendorff's $\alpha=0.09$).
+
+\section{Conclusion and Future Work}
+
+A small local model can produce useful two-level alert explanations if deterministic code owns the
+decision, the technique comes from a lookup rather than the model, and a validator checks every
+claim. Each part was needed in our ablations, and testing against a worst-case model was more
+informative than testing against the real one. What the validator cannot check is reasoning and
+style. Next steps are a per-family style example (or none) and a larger rater pool; a
+deterministic sentence for who attacked whom in port scans; and, for a real deployment, testing on
+an organisation's own alert types and log formats, analyst feedback in the loop, and fine-tuning a
+small model on analyst-approved explanations.
+
+\section*{Limitations}
+
+CIC-IDS2017 has known label and feature errors that we do not correct, and it contains no free
+text, so injected log text is synthetic. Hostnames and usernames are synthetic (Faker), so the
+privacy check must be re-run on real log formats. The explanation evaluation uses one 3B model and
+100 alerts; the planned 7B comparison was not run. The human study has 3 manager raters (only one
+without IT background) and low agreement, so it shows a direction rather than a result. The
+security controls are a prototype: no TLS in the local stack, an HS256 shared secret, keys in
+environment variables and unsigned model files. The system has not been used in a real security
+operations centre.
+
+\section*{Ethics Statement}
+
+All traffic is public research data, and every identity in the system is synthetic. A one-page
+data protection impact assessment (UK GDPR, legitimate interests) and a STRIDE threat model are in
+the repository. Raters took part voluntarily and anonymously; only aggregate scores are published.
+The design runs the model locally so that security logs never leave the machine, keeps the model
+out of the classification and severity, and makes every identity reveal a logged, role-gated act.
+
+\bibliography{refs}
+
+\end{document}
